@@ -108,6 +108,19 @@ describe('NewTranscription', () => {
     expect(transcriptionsMock.createJob).toHaveBeenCalledWith(expect.any(Object), videoFile);
   });
 
+  it('should accept backend-supported webm and mov files', () => {
+    const webmFile = new File(['audio'], 'meeting.webm', { type: 'audio/webm' });
+    const movFile = new File(['video'], 'clip.mov', { type: 'video/quicktime' });
+
+    component.onFileSelected({ target: { files: [webmFile] } } as unknown as Event);
+    expect(component.error()).toBeNull();
+    expect(component.selectedFile()).toBe(webmFile);
+
+    component.onFileSelected({ target: { files: [movFile] } } as unknown as Event);
+    expect(component.error()).toBeNull();
+    expect(component.selectedFile()).toBe(movFile);
+  });
+
   it('should reject unsupported media files', () => {
     const textFile = new File(['text'], 'notes.txt', { type: 'text/plain' });
 

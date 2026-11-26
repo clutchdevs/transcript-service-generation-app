@@ -114,6 +114,13 @@ export interface SaveEditedTranscriptResponse {
   message?: string;
 }
 
+export interface MediaUrlResponse {
+  mediaUrl: string;
+  expiresIn: number;
+  mediaType: 'audio' | 'video';
+  mimeType: string;
+}
+
 export interface TranscriptFeatureError {
   type: string;
   message: string;

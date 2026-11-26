@@ -47,6 +47,56 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main Content -->
       <div class="lg:col-span-2 space-y-6">
+        <!-- Media Playback -->
+        @if (isCompleted()) {
+          <div class="bg-white shadow rounded-lg p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-lg font-semibold text-gray-900">Media original</h3>
+                <p class="text-sm text-gray-600">Reproduce el archivo usado para generar esta transcripción.</p>
+              </div>
+              @if (!activeMedia() && !isMediaUnavailable()) {
+                <app-button
+                  variant="secondary"
+                  size="sm"
+                  [loading]="isLoadingMedia()"
+                  (clicked)="loadMediaForPlayback()"
+                >
+                  Reproducir media
+                </app-button>
+              }
+            </div>
+
+            @if (activeMedia()) {
+              @if (activeMedia()?.mediaType === 'video') {
+                <video
+                  #detailMedia
+                  controls
+                  class="max-h-[420px] w-full rounded-lg border border-gray-200 bg-black"
+                  (timeupdate)="onMediaTimeUpdate($event)"
+                  (error)="onMediaElementError()"
+                >
+                  <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
+                </video>
+              } @else {
+                <audio
+                  #detailMedia
+                  controls
+                  class="w-full"
+                  (timeupdate)="onMediaTimeUpdate($event)"
+                  (error)="onMediaElementError()"
+                >
+                  <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
+                </audio>
+              }
+            } @else if (isMediaUnavailable()) {
+              <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                El media original no está disponible para este job.
+              </div>
+            }
+          </div>
+        }
+
         <!-- Transcript Section -->
         <div class="bg-white shadow rounded-lg p-6">
           <div class="flex flex-col gap-3 mb-4">
@@ -170,15 +220,18 @@
                         } @else {
                           <button
                             type="button"
-                            [class]="tokenClasses(result)"
+                            [class]="tokenClasses(result, $index)"
                             [title]="'Inicio ' + result.start_time + 's · Fin ' + result.end_time + 's'"
-                            (click)="startTokenEdit($index)"
+                            (click)="seekToToken($index)"
                           >
                             {{ tokenContent(result) }}
                           </button>
                         }
 
                         <span class="hidden items-center gap-1 rounded-md border border-gray-200 bg-white px-1 py-0.5 shadow-sm group-hover:inline-flex">
+                          @if (result.edit?.status !== 'deleted') {
+                            <button type="button" class="text-xs text-blue-600 hover:text-blue-800" (click)="startTokenEdit($index)">Editar</button>
+                          }
                           <button type="button" class="text-xs text-blue-600 hover:text-blue-800" (click)="insertTokenAfter($index)">+ después</button>
                           @if (result.edit?.status === 'deleted' || result.edit?.status === 'modified' || result.edit?.status === 'inserted') {
                             <button type="button" class="text-xs text-gray-600 hover:text-gray-900" (click)="restoreToken($index)">Restaurar</button>
@@ -193,8 +246,21 @@
                 </div>
               </div>
             } @else {
-              <div class="prose max-w-none">
-                <p class="text-gray-700 whitespace-pre-wrap leading-relaxed">{{ transcript() }}</p>
+              <div class="rounded-md border border-gray-200 bg-white p-4 leading-9">
+                @if (originalTranscriptResults().length > 0) {
+                  @for (result of originalTranscriptResults(); track $index) {
+                    <button
+                      type="button"
+                      [class]="tokenClasses(result, $index)"
+                      [title]="'Inicio ' + result.start_time + 's · Fin ' + result.end_time + 's'"
+                      (click)="seekToToken($index)"
+                    >
+                      {{ tokenContent(result) }}
+                    </button>
+                  }
+                } @else {
+                  <p class="text-gray-700 whitespace-pre-wrap leading-relaxed">{{ transcript() }}</p>
+                }
               </div>
             }
           } @else if (isPending()) {

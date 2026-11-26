@@ -29,7 +29,7 @@ export class NewTranscription {
   readonly selectedFile = signal<File | null>(null);
   private readonly MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
   private readonly MAX_TRANSLATION_TARGETS = 5;
-  private readonly SUPPORTED_MEDIA_EXTENSIONS = new Set(['wav', 'mp3', 'aac', 'ogg', 'mpeg', 'amr', 'm4a', 'mp4', 'flac']);
+  private readonly SUPPORTED_MEDIA_EXTENSIONS = new Set(['wav', 'mp3', 'aac', 'ogg', 'mpeg', 'amr', 'm4a', 'flac', 'webm', 'mp4', 'mov']);
 
   readonly isSummarizationEnabled = signal(false);
   readonly summaryContentType = signal<SummaryContentType>('auto');

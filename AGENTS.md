@@ -18,7 +18,7 @@ Follow the existing Angular patterns in this repository:
 - Preserve the existing dashboard visual language and component structure.
 
 ## Realtime And Jobs
-- Realtime uses Centrifugo.
+- Batch job events use Centrifugo. `/dashboard/realtime` is a separate, simulated microphone transcription screen.
 - WebSocket URL: `wss://realtime.transcriptor.space/connection/websocket`.
 - User channel format: `user#<userId>`.
 - Token endpoint: `POST /api/realtime/token`.
@@ -34,10 +34,11 @@ Current frontend integrations include:
 - `DELETE /api/transcription/jobs/{jobId}`
 - `PATCH /api/transcription/jobs/{jobId}`
 - `POST /api/transcription/jobs/{jobId}/cancel`
+- `GET /api/transcription/jobs/{jobId}/media-url`
 
 ## Editor
-- Edited transcripts are currently persisted locally.
-- Do not add backend persistence unless the backend endpoint exists or the user explicitly asks.
+- Load edited results from the job detail and save `{ editedTranscript: { results } }` with `PUT /api/transcription/jobs/{jobId}/edited-transcript`.
+- Preserve token timestamps and metadata. User preferences live in localStorage. The legacy plain-text draft service is outside the active save flow.
 
 ## Verification
 - Run `npm test` when behavior changes.

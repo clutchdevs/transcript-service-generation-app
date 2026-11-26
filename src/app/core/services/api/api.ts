@@ -10,6 +10,7 @@ export interface ApiResponse<T = unknown> {
   message?: string;
   success: boolean;
   error?: string;
+  statusCode?: number;
 }
 
 @Injectable({
@@ -119,6 +120,7 @@ export class Api {
     if (typeof resp['statusCode'] === 'number' && resp['statusCode'] >= 400) {
       return {
         success: false,
+        statusCode: resp['statusCode'],
         error: (typeof resp['message'] === 'string' ? resp['message'] : undefined) || 'An error occurred',
         data: undefined
       };

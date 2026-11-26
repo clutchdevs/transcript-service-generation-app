@@ -39,6 +39,29 @@
                 <div class="ml-4">
                   <div class="text-sm font-medium text-gray-900">{{ job.title }}</div>
                   <div class="text-sm text-gray-500">{{ formatDuration(job.durationSeconds) }}</div>
+                  @if (activeMedia()?.jobId === job.id) {
+                    <div class="mt-2 max-w-xs">
+                      @if (activeMedia()?.mediaType === 'video') {
+                        <video
+                          controls
+                          class="max-h-28 w-full rounded border border-gray-200 bg-black"
+                          (error)="onMediaElementError(job)"
+                        >
+                          <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
+                        </video>
+                      } @else {
+                        <audio
+                          controls
+                          class="w-full"
+                          (error)="onMediaElementError(job)"
+                        >
+                          <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
+                        </audio>
+                      }
+                    </div>
+                  } @else if (isMediaUnavailable(job.id)) {
+                    <div class="mt-1 text-xs text-gray-500">Media no disponible.</div>
+                  }
                 </div>
               </div>
             </td>
@@ -74,6 +97,17 @@
                 >
                   Ver
                 </app-button>
+                @if (job.statusId === 3) {
+                  <app-button
+                    variant="ghost"
+                    size="sm"
+                    customClasses="!text-green-700 hover:!text-green-900"
+                    [loading]="loadingMediaJobId() === job.id"
+                    (clicked)="playJobMedia(job)"
+                  >
+                    Reproducir
+                  </app-button>
+                }
                 <app-button
                   variant="ghost"
                   size="sm"

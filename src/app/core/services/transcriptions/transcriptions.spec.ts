@@ -106,6 +106,45 @@ describe('Transcriptions', () => {
 
     await expect(promise).resolves.toEqual({ statusCode: 200, message: 'Edited transcript saved' });
   });
+
+  it('should get media url for a job', async () => {
+    const promise = service.getJobMediaUrl('job-1');
+    const req = httpMock.expectOne(`${environment.apiUrl}/api/transcription/jobs/job-1/media-url`);
+
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      statusCode: 200,
+      message: 'OK',
+      data: {
+        mediaUrl: 'https://storage.example.com/audio.mp3?token=secret',
+        expiresIn: 900,
+        mediaType: 'audio',
+        mimeType: 'audio/mpeg',
+      },
+    });
+
+    await expect(promise).resolves.toEqual({
+      mediaUrl: 'https://storage.example.com/audio.mp3?token=secret',
+      expiresIn: 900,
+      mediaType: 'audio',
+      mimeType: 'audio/mpeg',
+    });
+  });
+
+  it('should reject application-level 410 media url responses', async () => {
+    const promise = service.getJobMediaUrl('job-1');
+    const req = httpMock.expectOne(`${environment.apiUrl}/api/transcription/jobs/job-1/media-url`);
+
+    req.flush({
+      statusCode: 410,
+      message: 'Original media is no longer available for this job',
+    });
+
+    await expect(promise).rejects.toMatchObject({
+      status: 410,
+      message: 'Original media is no longer available for this job',
+    });
+  });
 });
 
 function jobResponse(overrides: Partial<ReturnType<typeof baseJob>> = {}) {

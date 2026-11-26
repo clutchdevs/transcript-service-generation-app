@@ -14,6 +14,7 @@ import {
   TranscriptResponse,
   SaveEditedTranscriptRequest,
   SaveEditedTranscriptResponse,
+  MediaUrlResponse,
 } from './transcriptions.types';
 
 // Endpoints
@@ -28,6 +29,8 @@ const TRANSCRIPTION_ENDPOINTS = {
     `/api/transcription/jobs/${encodeURIComponent(jobId)}/cancel`,
   JOB_EDITED_TRANSCRIPT: (jobId: string) =>
     `/api/transcription/jobs/${encodeURIComponent(jobId)}/edited-transcript`,
+  JOB_MEDIA_URL: (jobId: string) =>
+    `/api/transcription/jobs/${encodeURIComponent(jobId)}/media-url`,
 } as const;
 
 @Injectable({
@@ -147,6 +150,24 @@ export class Transcriptions {
 
     return (response as ApiResponse<SaveEditedTranscriptResponse>).data
       ?? (response as unknown as SaveEditedTranscriptResponse);
+  }
+
+  async getJobMediaUrl(jobId: string): Promise<MediaUrlResponse> {
+    const endpoint = TRANSCRIPTION_ENDPOINTS.JOB_MEDIA_URL(jobId);
+    const response = await firstValueFrom(
+      this.api.get<MediaUrlResponse>(endpoint)
+    );
+
+    const apiResponse = response as ApiResponse<MediaUrlResponse>;
+    if (apiResponse.success === false) {
+      throw {
+        isApiError: true,
+        status: apiResponse.statusCode,
+        message: apiResponse.error || apiResponse.message || 'Unable to load media URL',
+      };
+    }
+
+    return apiResponse.data ?? (response as unknown as MediaUrlResponse);
   }
 
   /**

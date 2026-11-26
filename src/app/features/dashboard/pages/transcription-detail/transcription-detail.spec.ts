@@ -73,6 +73,7 @@ describe('TranscriptionDetail', () => {
     getJobTranscript: jest.Mock;
     getJobTranscriptData: jest.Mock;
     saveEditedTranscript: jest.Mock;
+    getJobMediaUrl: jest.Mock;
     formatFileSize: jest.Mock;
     formatDuration: jest.Mock;
     getStatusName: jest.Mock;
@@ -104,6 +105,12 @@ describe('TranscriptionDetail', () => {
       cancelJob: jest.fn().mockResolvedValue({ ...mockJob, statusId: 5 }),
       getJobTranscript: jest.fn().mockResolvedValue(''),
       saveEditedTranscript: jest.fn().mockResolvedValue({ statusCode: 200, message: 'Edited transcript saved' }),
+      getJobMediaUrl: jest.fn().mockResolvedValue({
+        mediaUrl: 'https://storage.example.com/audio.mp3?token=secret',
+        expiresIn: 900,
+        mediaType: 'audio',
+        mimeType: 'audio/mpeg',
+      }),
       getJobTranscriptData: jest.fn().mockResolvedValue({
         format: '2.9',
         job: {

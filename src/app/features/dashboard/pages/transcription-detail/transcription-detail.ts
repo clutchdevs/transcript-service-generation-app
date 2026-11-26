@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, effect, untracked, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, signal, computed, effect, untracked, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
@@ -7,7 +7,7 @@ import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { ToastService } from '../../../../core/services/toast/toast';
 import { TranscriptionDraftService } from '../../../../core/services/transcription-draft/transcription-draft';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
-import { TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
+import { MediaUrlResponse, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { TranscriptResponse, TranscriptTranslationSegment, TranscriptFeatureError, TranscriptResult } from '../../../../core/services/transcriptions/transcriptions.types';
 import { NavigationService } from '../../../../core/services/navigation/navigation';
 import { TranscriptionEventsCoordinatorService } from '../../../../core/services/transcription-events/transcription-events-coordinator';
@@ -45,6 +45,9 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private autosaveTimeout: ReturnType<typeof setTimeout> | null = null;
   private relativeTimeInterval: ReturnType<typeof setInterval> | null = null;
   private lastHandledRealtimeEventKey: string | null = null;
+  private mediaErrorRetried = false;
+
+  @ViewChild('detailMedia') private detailMedia?: ElementRef<HTMLMediaElement>;
 
   // Signals para el estado
   readonly job = signal<TranscriptionJob | null>(null);
@@ -67,6 +70,10 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly translationsMap = signal<Record<string, TranscriptTranslationSegment[]>>({});
   readonly translationErrors = signal<TranscriptFeatureError[]>([]);
   readonly summarizationErrors = signal<TranscriptFeatureError[]>([]);
+  readonly activeMedia = signal<MediaUrlResponse | null>(null);
+  readonly isLoadingMedia = signal(false);
+  readonly isMediaUnavailable = signal(false);
+  readonly playbackTime = signal(0);
 
   readonly showCancelModal = signal(false);
   readonly showDeleteModal = signal(false);
@@ -82,6 +89,26 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly visibleEditedTranscriptResults = computed(() => {
     const results = this.editedTranscriptResults();
     return this.showDeletedTokens() ? results : results.filter((result) => !isDeletedResult(result));
+  });
+  readonly playbackTranscriptResults = computed(() => this.transcriptMode() === 'edited'
+    ? this.editedTranscriptResults()
+    : this.originalTranscriptResults());
+  readonly activePlaybackTokenIndex = computed(() => {
+    const currentTime = this.playbackTime();
+    if (!this.activeMedia()) {
+      return null;
+    }
+
+    return this.playbackTranscriptResults().findIndex((result) => {
+      const editableResult = result as EditableTranscriptResult;
+      if (editableResult.edit?.status === 'deleted' && !this.showDeletedTokens()) {
+        return false;
+      }
+
+      return result.type !== 'punctuation'
+        && result.start_time <= currentTime
+        && result.end_time >= currentTime;
+    });
   });
   readonly hasUnsavedChanges = computed(() => serializeTranscriptResults(this.editedTranscriptResults()) !== this.savedEditedTranscriptSnapshot());
   readonly canSaveEdits = computed(() => this.hasUnsavedChanges() && this.saveStatus() !== 'saving');
@@ -330,31 +357,72 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.showDeletedTokens.update((value) => !value);
   }
 
-  tokenContent(result: EditableTranscriptResult): string {
+  async loadMediaForPlayback(): Promise<void> {
+    const currentJob = this.job();
+    if (!currentJob || this.isLoadingMedia()) {
+      return;
+    }
+
+    this.isLoadingMedia.set(true);
+    await this.loadMediaUrl(false);
+    this.isLoadingMedia.set(false);
+  }
+
+  async onMediaElementError(): Promise<void> {
+    if (this.mediaErrorRetried) {
+      this.toast.error('No pudimos reproducir este archivo.');
+      return;
+    }
+
+    await this.loadMediaUrl(true);
+  }
+
+  onMediaTimeUpdate(event: Event): void {
+    this.playbackTime.set((event.target as HTMLMediaElement).currentTime);
+  }
+
+  seekToToken(index: number): void {
+    const result = this.playbackTranscriptResults()[index];
+    const media = this.detailMedia?.nativeElement;
+    if (!result || !media || !this.activeMedia()) {
+      return;
+    }
+
+    media.currentTime = result.start_time;
+    this.playbackTime.set(result.start_time);
+    void media.play().catch(() => {
+      // Browser autoplay policies can reject play; seeking still succeeded.
+    });
+  }
+
+  tokenContent(result: EditableTranscriptResult | TranscriptResult): string {
     return getResultContent(result);
   }
 
-  tokenClasses(result: EditableTranscriptResult): string {
-    const base = 'inline-flex items-center rounded px-1.5 py-1 text-sm leading-6 transition';
+  tokenClasses(result: EditableTranscriptResult | TranscriptResult, index?: number): string {
+    const base = 'mr-1 inline-flex items-center rounded px-1.5 py-1 text-sm leading-6 transition';
+    const activeClasses = index !== undefined && this.activePlaybackTokenIndex() === index
+      ? ' ring-2 ring-green-400 ring-offset-1'
+      : '';
 
-    if (result.edit?.status === 'deleted') {
-      return `${base} bg-red-50 text-red-500 line-through border border-red-100`;
+    if ('edit' in result && result.edit?.status === 'deleted') {
+      return `${base}${activeClasses} bg-red-50 text-red-500 line-through border border-red-100`;
     }
 
-    if (result.edit?.status === 'inserted') {
-      return `${base} bg-blue-50 text-blue-800 border border-blue-200`;
+    if ('edit' in result && result.edit?.status === 'inserted') {
+      return `${base}${activeClasses} bg-blue-50 text-blue-800 border border-blue-200`;
     }
 
-    if (result.edit?.status === 'modified') {
-      return `${base} bg-violet-50 text-violet-800 border border-violet-200`;
+    if ('edit' in result && result.edit?.status === 'modified') {
+      return `${base}${activeClasses} bg-violet-50 text-violet-800 border border-violet-200`;
     }
 
     const confidence = result.alternatives?.[0]?.confidence;
     if (typeof confidence === 'number' && confidence < 0.75) {
-      return `${base} bg-amber-50 text-amber-900 border border-amber-200`;
+      return `${base}${activeClasses} bg-amber-50 text-amber-900 border border-amber-200`;
     }
 
-    return `${base} text-gray-800 hover:bg-gray-100`;
+    return `${base}${activeClasses} text-gray-800 hover:bg-gray-100`;
   }
 
   goBack(): void {
@@ -600,6 +668,34 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.scheduleAutosave();
   }
 
+  private async loadMediaUrl(retried: boolean): Promise<void> {
+    const currentJob = this.job();
+    if (!currentJob) {
+      return;
+    }
+
+    try {
+      const media = await this.transcriptionsService.getJobMediaUrl(currentJob.id);
+      this.activeMedia.set(media);
+      this.isMediaUnavailable.set(false);
+      this.mediaErrorRetried = retried;
+    } catch (error) {
+      if (this.getErrorStatus(error) === 410) {
+        this.isMediaUnavailable.set(true);
+        this.activeMedia.set(null);
+        return;
+      }
+
+      this.toast.error('No pudimos cargar el archivo para reproducirlo.');
+    }
+  }
+
+  private getErrorStatus(error: unknown): number | null {
+    return typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : null;
+  }
+
   private clearAutosaveTimeout(): void {
     if (this.autosaveTimeout) {
       clearTimeout(this.autosaveTimeout);
@@ -622,6 +718,11 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.translationsMap.set({});
     this.translationErrors.set([]);
     this.summarizationErrors.set([]);
+    this.activeMedia.set(null);
+    this.isLoadingMedia.set(false);
+    this.isMediaUnavailable.set(false);
+    this.playbackTime.set(0);
+    this.mediaErrorRetried = false;
     this.saveStatus.set('idle');
     this.lastSavedAt.set(null);
   }

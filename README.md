@@ -1,59 +1,16 @@
-# TranscriptServiceGenerationApp
+# Transcriptor · Frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.1.0.
+Dashboard Angular 21.2 para cargar archivos de audio y video, seguir trabajos de transcripción y editar el resultado por palabra. El frontend utiliza componentes standalone, signals, Tailwind CSS y Jest.
 
-## Development server
+## Desarrollo local
 
-To start a local development server, run:
+Con las dependencias de `package-lock.json`, usar `npm ci` para instalar, `npm start` para abrir el servidor de desarrollo, `npm test` para ejecutar Jest y `npm run build` para compilar. El servidor local escucha por defecto en `http://localhost:4200`. Los entornos Angular de desarrollo y producción apuntan a la API y a Centrifugo remotos.
 
-```bash
-ng serve
-```
+## Estado al 26 de noviembre de 2026
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+- **Procesamiento de archivos.** El dashboard permite crear, consultar, renombrar, cancelar y eliminar trabajos. El editor conserva la estructura de Speechmatics y guarda los cambios en la API. Falta aplicar las preferencias del editor y confirmar que una respuesta de guardado lenta solo marque como guardada la versión enviada.
+- **Reproducción.** El dashboard incorpora reproducción de audio y video en listado y detalle, sincronización por palabra y soporte de carga WebM y MOV. Quedan pendientes el rediseño de la interfaz y la verificación en navegador.
+- **Eventos de trabajos.** Centrifugo entrega avisos al canal de cada usuario y el listado consulta la API cada 15 segundos mientras hay trabajos pendientes. La prueba de apertura del WebSocket devolvió `101` con los dos orígenes web de producción y `403` con `http://localhost:4200`. Falta comprobar la entrega de una publicación real en una sesión autenticada.
+- **Micrófono.** La pantalla de transcripción en vivo simula la sesión. En la copia local de `master` del backend no se encontraron las rutas del relay de Speechmatics. La consulta pública sin credenciales a `GET /api/transcription/realtime/config` devolvió `404`.
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Las convenciones del repositorio están en [AGENTS.md](AGENTS.md). Los tableros de [frontend](FRONTEND_PENDING.md) y [contratos de backend](BACKEND_PENDING.md) detallan el trabajo pendiente.

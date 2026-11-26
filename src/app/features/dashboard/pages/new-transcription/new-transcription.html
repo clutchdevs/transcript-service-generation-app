@@ -37,9 +37,9 @@
         >
           explora tu equipo
         </app-button>
-        <input #fileInput type="file" accept="audio/*,video/*,.wav,.mp3,.aac,.ogg,.mpeg,.amr,.m4a,.mp4,.flac" class="hidden" (change)="onFileSelected($event)" />
+        <input #fileInput type="file" accept="audio/*,video/*,.wav,.mp3,.aac,.ogg,.mpeg,.amr,.m4a,.flac,.webm,.mp4,.mov" class="hidden" (change)="onFileSelected($event)" />
       </div>
-      <p class="text-xs text-gray-500">Formatos soportados: wav, mp3, aac, ogg, mpeg, amr, m4a, mp4, flac. Máx 500 MB.</p>
+      <p class="text-xs text-gray-500">Formatos soportados: wav, mp3, aac, ogg, mpeg, amr, m4a, flac, webm, mp4, mov. Máx 500 MB.</p>
       @if (selectedFile(); as file) {
         <div class="mt-2 flex items-center justify-between bg-gray-50 border border-gray-200 rounded p-2 text-sm">
           <div class="text-gray-700">
