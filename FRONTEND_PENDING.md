@@ -21,7 +21,6 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 ### Se puede hacer sin backend
 - `FE-MD-001`: rediseñar y validar en navegador la reproducción ya implementada en el frontend.
-- `FE-ST-003`: consumir defaults locales del editor en `transcription-detail`.
 - `FE-RT-003`: completar panel/config local del mock de Speechmatics Realtime segun config permitida por docs/backend.
 - `FE-NT-002`: revisar edge cases restantes de payload invalido y errores de provider.
 - `FE-NT-003`: presets locales.
@@ -39,7 +38,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 ### Local ahora, backend eventualmente
 - Preferencias de usuario (`batchDefaults`, `editorDefaults`, `realtimeDefaults`) viven en localStorage por ahora.
-- Drafts editables libres en localStorage ya no son el flujo principal. El transcript editado persistente vive en backend como `{ editedTranscript: { results: [] } }`; queda pendiente eliminar `TranscriptionDraftService` del detalle o reconvertirlo a fallback estructurado.
+- El detalle guarda el transcript editado en backend como `{ editedTranscript: { results: [] } }`. Las preferencias del editor se leen desde localStorage.
 - Presets pueden empezar locales y migrar a backend si se requiere multi-device.
 
 ---
@@ -123,20 +122,14 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 ### FE-ST-003 - Editor defaults settings
 - Priority: `P1`
 - Estimate: `S`
-- Status: `Partial`
+- Status: `Done`
 - Backend dependency: `No`
-- Code TODOs:
-  - `src/app/features/dashboard/pages/transcription-detail/transcription-detail.ts`
 - Implementado:
   - UI en Settings
   - persistencia local de `autosaveEnabled`, `autosaveDebounceMs`, `startInEditableMode`
-- Pendiente:
-  - `transcription-detail` debe consumir estos valores desde `AppSettingsService`
-  - confirmar solo la versión enviada si llegan nuevas ediciones mientras el guardado está en curso; probar con una respuesta lenta
-  - autosave debe respetar `autosaveEnabled`
-  - autosave debe usar `autosaveDebounceMs` en vez de `1500ms` fijo
-  - detalle debe abrir en modo editable si `startInEditableMode` es true y hay transcript
-  - si autosave esta desactivado, el badge debe mostrar `Cambios sin guardar` hasta guardar manualmente
+  - el detalle aplica el modo inicial, la activación y la demora del autoguardado
+  - cada confirmación corresponde a los resultados enviados; las ediciones posteriores quedan pendientes
+  - el modo manual indica «Cambios sin guardar» hasta confirmar el guardado
 
 ### FE-ST-004 - Speechmatics Realtime defaults in Settings
 - Priority: `P1`
@@ -454,7 +447,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
   - no resolver conflictos avanzados de dos pestanas/dispositivos ahora.
   - lo importante es no guardar texto plano: el payload debe preservar estructura Speechmatics `results[]`.
 - Pendiente relacionado:
-  - decidir si `TranscriptionDraftService` se elimina del flujo de detalle o queda como fallback estructurado, no string
+  - el detalle ya prescinde de `TranscriptionDraftService`
 
 ### FE-ED-003 - Token-based Speechmatics transcript editor
 - Priority: `P0`

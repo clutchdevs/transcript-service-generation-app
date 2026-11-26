@@ -2,12 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { provideRouter, ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
+import { AppSettingsService, DEFAULT_APP_SETTINGS } from '../../../../core/services/app-settings/app-settings';
 
 import { TranscriptionDetail } from './transcription-detail';
 import { Transcriptions } from '../../../../core/services/transcriptions/transcriptions';
 import { Auth } from '../../../../core/services/auth/auth';
 import { NavigationService } from '../../../../core/services/navigation/navigation';
-import { TranscriptionDraftService } from '../../../../core/services/transcription-draft/transcription-draft';
 import { TranscriptionEventsCoordinatorService } from '../../../../core/services/transcription-events/transcription-events-coordinator';
 import { TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 
@@ -60,11 +60,6 @@ const mockJob = {
 describe('TranscriptionDetail', () => {
   let component: TranscriptionDetail;
   let fixture: ComponentFixture<TranscriptionDetail>;
-  let draftServiceMock: {
-    load: jest.Mock;
-    save: jest.Mock;
-    clear: jest.Mock;
-  };
   let transcriptionsMock: {
     getJobById: jest.Mock;
     updateJobTitle: jest.Mock;
@@ -81,20 +76,12 @@ describe('TranscriptionDetail', () => {
   };
   let currentJob: TranscriptionJob = mockJob;
   let lastEventSignal: WritableSignal<unknown>;
+  let editorDefaults: typeof DEFAULT_APP_SETTINGS.editorDefaults;
 
   beforeEach(async () => {
+    editorDefaults = { ...DEFAULT_APP_SETTINGS.editorDefaults };
     history.replaceState({ job: mockJob }, '', '/dashboard/transcriptions/test-job-id');
 
-    draftServiceMock = {
-      load: jest.fn().mockReturnValue(null),
-      save: jest.fn().mockImplementation((jobId: string, originalText: string, editedText: string) => ({
-        jobId,
-        originalText,
-        editedText,
-        updatedAt: Date.now(),
-      })),
-      clear: jest.fn(),
-    };
 
     currentJob = mockJob;
     lastEventSignal = signal(null);
@@ -146,6 +133,7 @@ describe('TranscriptionDetail', () => {
     await TestBed.configureTestingModule({
       imports: [TranscriptionDetail],
       providers: [
+        { provide: AppSettingsService, useValue: { load: () => ({ editorDefaults }) } },
         provideRouter([]),
         {
           provide: ActivatedRoute,
@@ -172,10 +160,6 @@ describe('TranscriptionDetail', () => {
             navigate: jest.fn(),
             goToDashboard: jest.fn(),
           }
-        },
-        {
-          provide: TranscriptionDraftService,
-          useValue: draftServiceMock,
         },
         {
           provide: TranscriptionEventsCoordinatorService,
@@ -312,6 +296,69 @@ describe('TranscriptionDetail', () => {
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Guardar cambios') as HTMLButtonElement;
 
     expect(updatedSaveButton.disabled).toBe(false);
+  });
+
+  function editFirstWord(content: string): void {
+    component.startTokenEdit(0);
+    component.editingTokenValue.set(content);
+    component.commitTokenEdit();
+  }
+
+  it('keeps later edits pending after a slow manual save and a job refresh', async () => {
+    editorDefaults.autosaveEnabled = false;
+    editorDefaults.startInEditableMode = true;
+    fixture = TestBed.createComponent(TranscriptionDetail);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(component.transcriptMode()).toBe('edited');
+    jest.useFakeTimers();
+    try {
+      let confirm!: () => void;
+      transcriptionsMock.saveEditedTranscript.mockImplementationOnce(() => new Promise<void>(resolve => confirm = resolve));
+      editFirstWord('Primero');
+      const saving = component.saveEditsManually();
+      editFirstWord('Segundo');
+      await component.loadJob(mockJob.id);
+      confirm();
+      await saving;
+      jest.advanceTimersByTime(5000);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Cambios sin guardar');
+      expect(transcriptionsMock.saveEditedTranscript).toHaveBeenCalledTimes(1);
+      await component.saveEditsManually();
+      expect(component.hasUnsavedChanges()).toBe(false);
+      expect(component.editedTranscript()).toBe('Segundo inicial.');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('serializes autosaves when the configured delay expires during a request', async () => {
+    editorDefaults.autosaveDebounceMs = 500;
+    jest.useFakeTimers();
+    try {
+      let confirm!: () => void;
+      transcriptionsMock.saveEditedTranscript.mockImplementationOnce(() => new Promise<void>(resolve => confirm = resolve));
+      editFirstWord('Primero');
+      jest.advanceTimersByTime(499);
+      expect(transcriptionsMock.saveEditedTranscript).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      editFirstWord('Segundo');
+      jest.advanceTimersByTime(500);
+      expect(transcriptionsMock.saveEditedTranscript).toHaveBeenCalledTimes(1);
+      confirm();
+      await Promise.resolve();
+      await Promise.resolve();
+      const savedWords = transcriptionsMock.saveEditedTranscript.mock.calls.map(
+        ([, payload]) => payload.editedTranscript.results[0].alternatives[0].content
+      );
+      expect(savedWords).toEqual(['Primero', 'Segundo']);
+      expect(component.hasUnsavedChanges()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('should autosave edited transcript after debounce delay', async () => {

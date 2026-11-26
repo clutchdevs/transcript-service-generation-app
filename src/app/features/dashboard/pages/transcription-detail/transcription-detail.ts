@@ -5,7 +5,7 @@ import { Subject, takeUntil } from 'rxjs';
 import { Button } from '../../../../shared/components/ui/button/button';
 import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { ToastService } from '../../../../core/services/toast/toast';
-import { TranscriptionDraftService } from '../../../../core/services/transcription-draft/transcription-draft';
+import { AppSettingsService } from '../../../../core/services/app-settings/app-settings';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
 import { MediaUrlResponse, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { TranscriptResponse, TranscriptTranslationSegment, TranscriptFeatureError, TranscriptResult } from '../../../../core/services/transcriptions/transcriptions.types';
@@ -32,14 +32,14 @@ import {
   styleUrl: './transcription-detail.scss'
 })
 export class TranscriptionDetail implements OnInit, OnDestroy {
-  // TODO(FE-ST-003): Load editorDefaults from AppSettingsService instead of using fixed editor behavior.
-  private readonly AUTOSAVE_DEBOUNCE_MS = 1500;
+  private readonly editorDefaults = inject(AppSettingsService).load().editorDefaults;
+  private editorSession = 0;
+  private loadVersion = 0;
 
   private route = inject(ActivatedRoute);
   private transcriptionsService = inject(TranscriptionsService);
   private navigation = inject(NavigationService);
   private toast = inject(ToastService);
-  private draftService = inject(TranscriptionDraftService);
   private transcriptionEvents = inject(TranscriptionEventsCoordinatorService);
   private destroy$ = new Subject<void>();
   private autosaveTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -225,7 +225,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       .subscribe(async params => {
         const jobId = params['id'];
         if (jobId) {
-          this.resetTranscriptState();
           await this.loadJob(jobId);
         } else {
           this.error.set('ID de transcripción no válido');
@@ -234,6 +233,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.editorSession++;
+    this.loadVersion++;
     this.clearAutosaveTimeout();
     if (this.relativeTimeInterval) {
       clearInterval(this.relativeTimeInterval);
@@ -244,34 +245,37 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   async loadJob(jobId: string): Promise<void> {
+    const version = ++this.loadVersion;
+    const sameJob = this.job()?.id === jobId;
+    const hadTranscript = sameJob && this.hasTranscript();
+    const editsBeforeLoad = this.editedTranscriptResults();
+    const wasEditing = this.hasUnsavedChanges() || this.saveStatus() === 'saving';
+    if (!sameJob) {
+      this.editorSession++;
+      this.job.set(null);
+      this.resetTranscriptState();
+    }
     this.isLoading.set(true);
     this.error.set(null);
-    this.resetTranscriptState();
 
     try {
       const foundJob = await this.transcriptionsService.getJobById(jobId);
+      if (version !== this.loadVersion) return;
       this.job.set(foundJob);
-      await this.loadTranscriptIfNeeded(foundJob);
+      if (hadTranscript && (wasEditing || editsBeforeLoad !== this.editedTranscriptResults() || this.editingTokenIndex() !== null)) {
+        this.hydrateInsightsFromMetadata(foundJob.metadata);
+      } else {
+        await this.loadTranscriptIfNeeded(foundJob, version, !hadTranscript);
+      }
     } catch (error) {
+      if (version !== this.loadVersion) return;
       console.error('Error loading job:', error);
       this.error.set('Error al cargar la transcripción');
     } finally {
-      this.isLoading.set(false);
-    }
-  }
-
-  async loadTranscript(referenceId: string): Promise<void> {
-    if (this.isLoadingTranscript()) return;
-
-    this.isLoadingTranscript.set(true);
-    try {
-      const transcriptData = await this.transcriptionsService.getJobTranscriptData(referenceId);
-      this.applyTranscriptResponse(transcriptData);
-    } catch (error) {
-      console.error('Error loading transcript:', error);
-      this.error.set('Error al cargar el texto de la transcripción');
-    } finally {
-      this.isLoadingTranscript.set(false);
+      if (version === this.loadVersion) {
+        this.isLoading.set(false);
+        this.isLoadingTranscript.set(false);
+      }
     }
   }
 
@@ -283,25 +287,22 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.transcriptMode.set(mode);
   }
 
-  onEditedTranscriptInput(event: Event): void {
-    const nextValue = (event.target as HTMLTextAreaElement).value;
-    this.editedTranscript.set(nextValue);
-    this.saveStatus.set('idle');
-    this.scheduleAutosave();
-  }
-
   async saveEditsManually(): Promise<void> {
+    if (!this.canSaveEdits()) return;
+    this.clearAutosaveTimeout();
+    const session = this.editorSession;
     const saved = await this.persistEditedTranscript();
-    if (saved) {
-      this.toast.success('Cambios guardados.');
-    } else {
+    if (session !== this.editorSession) return;
+    if (!saved) {
       this.toast.error('No se pudieron guardar los cambios.');
+    } else if (!this.hasUnsavedChanges()) {
+      this.toast.success('Cambios guardados.');
     }
   }
 
   restoreEditedFromOriginal(): void {
     this.setEditedTranscriptResults(cloneTranscriptResults(this.originalTranscriptResults()));
-    this.saveStatus.set('idle');
+    this.markEditedTranscriptDirty();
     this.toast.info('Se restauró el texto original en la versión editable.');
   }
 
@@ -495,19 +496,31 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     }
   }
 
-  private async loadTranscriptIfNeeded(job: TranscriptionJob): Promise<void> {
+  private async loadTranscriptIfNeeded(job: TranscriptionJob, version: number, applyInitialMode: boolean): Promise<void> {
     let transcriptText = '';
 
     if (this.hydrateTranscriptFromJob(job)) {
       transcriptText = this.transcript();
     } else if (job.statusId === 3 && job.referenceId) {
-      await this.loadTranscript(job.referenceId);
+      this.isLoadingTranscript.set(true);
+      try {
+        const data = await this.transcriptionsService.getJobTranscriptData(job.referenceId);
+        if (version !== this.loadVersion) return;
+        this.applyTranscriptResponse(data);
+      } catch (error) {
+        if (version !== this.loadVersion) return;
+        console.error('Error loading transcript:', error);
+        this.error.set('Error al cargar el texto de la transcripción');
+      }
       transcriptText = this.transcript();
     } else {
       this.transcript.set('');
     }
 
     this.initializeEditableTranscript(job, transcriptText);
+    if (applyInitialMode && transcriptText && this.editorDefaults.startInEditableMode) {
+      this.transcriptMode.set('edited');
+    }
   }
 
   private hydrateTranscriptFromJob(job: TranscriptionJob): boolean {
@@ -608,54 +621,33 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.saveStatus.set('idle');
   }
 
-  private scheduleAutosave(): void {
-    // TODO(FE-ST-003): Respect editorDefaults.autosaveEnabled and show "Cambios sin guardar" when disabled.
-    this.clearAutosaveTimeout();
-    this.autosaveTimeout = setTimeout(() => {
-      void this.persistEditedTranscript();
-    }, this.AUTOSAVE_DEBOUNCE_MS);
-  }
-
   private async persistEditedTranscript(): Promise<boolean> {
-    const currentJob = this.job();
-    if (!currentJob) {
-      return false;
-    }
+    const job = this.job();
+    if (!job || !this.canSaveEdits()) return false;
 
+    const session = this.editorSession;
+    const results = this.editedTranscriptResults();
+    const snapshot = serializeTranscriptResults(results);
     this.saveStatus.set('saving');
-
     try {
-      await this.transcriptionsService.saveEditedTranscript(currentJob.id, {
-        editedTranscript: {
-          results: this.editedTranscriptResults(),
-        },
-      });
-      this.savedEditedTranscriptSnapshot.set(serializeTranscriptResults(this.editedTranscriptResults()));
+      await this.transcriptionsService.saveEditedTranscript(job.id, { editedTranscript: { results } });
+      if (session !== this.editorSession) return false;
+      this.savedEditedTranscriptSnapshot.set(snapshot);
       this.lastSavedAt.set(Date.now());
-      this.saveStatus.set('saved');
-      return true;
+      this.saveStatus.set(this.hasUnsavedChanges() ? 'idle' : 'saved');
     } catch (error) {
+      if (session !== this.editorSession) return false;
       console.error('Error saving edited transcript:', error);
       this.saveStatus.set('error');
       return false;
+    } finally {
+      // An edit's debounce may expire while the preceding request is still running.
+      if (session === this.editorSession && this.editorDefaults.autosaveEnabled &&
+          this.autosaveTimeout === null && results !== this.editedTranscriptResults() && this.canSaveEdits()) {
+        void this.persistEditedTranscript();
+      }
     }
-  }
-
-  private persistDraft(): boolean {
-    const currentJob = this.job();
-    if (!currentJob) {
-      return false;
-    }
-
-    try {
-      const savedDraft = this.draftService.save(currentJob.id, this.transcript(), this.editedTranscript());
-      this.lastSavedAt.set(savedDraft.updatedAt);
-      this.saveStatus.set('saved');
-      return true;
-    } catch {
-      this.saveStatus.set('error');
-      return false;
-    }
+    return true;
   }
 
   private setEditedTranscriptResults(results: EditableTranscriptResult[]): void {
@@ -664,8 +656,14 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   private markEditedTranscriptDirty(): void {
-    this.saveStatus.set('idle');
-    this.scheduleAutosave();
+    if (this.saveStatus() !== 'saving') this.saveStatus.set('idle');
+    this.clearAutosaveTimeout();
+    if (this.editorDefaults.autosaveEnabled) {
+      this.autosaveTimeout = setTimeout(() => {
+        this.autosaveTimeout = null;
+        void this.persistEditedTranscript();
+      }, this.editorDefaults.autosaveDebounceMs);
+    }
   }
 
   private async loadMediaUrl(retried: boolean): Promise<void> {
