@@ -57,27 +57,31 @@
                 @if (media.mediaType === 'video') {
                   <video #detailMedia playsinline [hidden]="videoFolded()" [src]="media.mediaUrl"
                     (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
-                    (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></video>
+                    (timeupdate)="onMediaTimeUpdate($event)" (ended)="onPlaybackEnded(detailMedia)" (error)="onMediaElementError()"></video>
                 } @else {
                   <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)"
-                    (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></audio>
+                    (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (ended)="onPlaybackEnded(detailMedia)" (error)="onMediaElementError()"></audio>
                 }
               }
+              <div class="timeline">
+                <span class="tabular-nums">{{ clock(playbackTime()) }}</span>
+                <input type="range" aria-label="Posición de reproducción" [attr.aria-valuetext]="clock(playbackTime())" [max]="duration()" step="0.1" [disabled]="!duration()" [value]="playbackTime()" (input)="scrub($any($event.target).valueAsNumber)" />
+                <span class="tabular-nums">{{ formatDuration(currentJob) }}</span>
+              </div>
               <div class="transport-controls">
-                <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : 'Reproducir' }}</app-button>
-                <app-button variant="ghost" size="sm" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
-                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ formatDuration(currentJob) }}</span>
+                <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()"
+                  [icon]="playing() ? 'M8 5v14M16 5v14' : atEnd() ? 'M3 10a9 9 0 1 1 2 8M3 4v6h6' : 'M7 4l13 8-13 8z'">{{ playing() ? 'Pausar' : atEnd() ? 'Repetir' : 'Reproducir' }}</app-button>
+                <app-button variant="ghost" size="sm" ariaLabel="Retroceder cinco segundos" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
                 <select aria-label="Velocidad de reproducción" [value]="speed()" (change)="setSpeed($any($event.target).value)">
                   @for (rate of [0.75, 1, 1.25, 1.5, 2]; track rate) { <option [value]="rate" [selected]="rate === speed()">{{ rate }}×</option> }
                 </select>
                 @if (activeMedia()?.mediaType === 'video') {
                   <app-button variant="ghost" size="sm" (clicked)="videoFolded.set(!videoFolded())">{{ videoFolded() ? 'Mostrar video' : 'Plegar video' }}</app-button>
                 }
-                @if (activePlaybackTokenIndex() != null && activePlaybackTokenIndex()! >= 0) {
-                  <app-button variant="ghost" size="sm" (clicked)="returnToAudio()">Volver al audio</app-button>
+                @if (activeMedia() && paragraphs().length) {
+                  <app-button variant="ghost" size="sm" [disabled]="(activePlaybackTokenIndex() ?? -1) < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
                 }
               </div>
-              <input type="range" aria-label="Posición de reproducción" [max]="duration()" step="0.1" [disabled]="!duration()" [value]="playbackTime()" (input)="scrub($any($event.target).valueAsNumber)" />
             }
           </section>
         }

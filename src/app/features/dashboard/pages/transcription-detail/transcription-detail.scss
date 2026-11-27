@@ -18,7 +18,21 @@
 .passage-text { max-width: 68ch; line-height: 1.9; color: #1f2937; overflow-wrap: anywhere; }
 .word { font: inherit; cursor: text; border-radius: .2rem; }
 .word:hover, .word:focus-visible { background: #eef2ff; outline: 1px solid #818cf8; }
-.spoken { text-decoration: underline; text-decoration-color: #6366f1; text-decoration-thickness: 2px; text-underline-offset: .22em; scroll-margin-block: 5rem 10rem; }
+.passage-text .spoken {
+  color: #312e81;
+  background: linear-gradient(100deg, #e0e7ff, #c7d2fe) left center / 100% 100% no-repeat;
+  border-radius: .24em;
+  box-decoration-break: clone;
+  scroll-margin-block: 5rem 10rem;
+}
+.passage:has(.spoken) .passage-meta { color: #4338ca; }
+@media (prefers-reduced-motion: no-preference) {
+  .spoken { animation: mark-word 130ms ease-out; }
+  @keyframes mark-word { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+}
+@media (forced-colors: active) {
+  .passage-text .spoken { outline: 2px solid Highlight; }
+}
 .selected { outline: 2px solid #6366f1; }
 .correction { margin-top: .75rem; border-inline-start: 3px solid #6366f1; background: #f5f7ff; padding: .8rem; }
 .correction label { display: block; font-size: .875rem; font-weight: 600; }
@@ -27,6 +41,8 @@
 .transport { padding: .65rem 1rem; border: 1px solid #cbd5e1; border-radius: .75rem; background: white; box-shadow: 0 2px 12px #0f172a16; }
 .transport video { width: 100%; max-height: 25vh; background: black; }
 .transport-controls { font-size: .875rem; }
+.timeline { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; gap: .75rem; align-items: center; margin-block: .25rem .65rem; font-size: .8rem; color: #475569; }
+.timeline input { min-width: 0; height: 1.75rem; }
 .transport-controls select { padding: .45rem; }
 .transport input { width: 100%; accent-color: #4f46e5; }
 @media (max-width: 640px) {

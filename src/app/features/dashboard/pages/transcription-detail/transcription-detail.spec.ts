@@ -214,6 +214,29 @@ describe('TranscriptionDetail', () => {
     expect(audio.play).toHaveBeenCalledTimes(1);
   });
 
+  it('replays from zero after ending and resumes from the chosen position after seeking back', async () => {
+    await component.loadMediaForPlayback();
+    fixture.detectChanges();
+    const audio = fixture.nativeElement.querySelector('audio') as HTMLAudioElement;
+    Object.defineProperties(audio, { duration: { value: 12 }, readyState: { value: 4 } });
+    const play = jest.spyOn(audio, 'play').mockResolvedValue(undefined);
+    audio.currentTime = 12;
+    audio.dispatchEvent(new Event('ended'));
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('.transport-controls button') as HTMLButtonElement;
+    expect(button.textContent?.trim()).toBe('Repetir');
+    button.click();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(0);
+
+    audio.dispatchEvent(new Event('ended'));
+    component.scrub(4);
+    fixture.detectChanges();
+    expect(button.textContent?.trim()).toBe('Reproducir');
+    button.click();
+    expect(audio.currentTime).toBe(4);
+  });
+
   it('keeps an unconfirmed word on screen when the user cancels navigation', async () => {
     component.setTranscriptMode('edited');
     component.startTokenEdit(0);

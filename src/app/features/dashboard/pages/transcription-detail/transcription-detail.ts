@@ -88,6 +88,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly isLoadingMedia = signal(false);
   readonly isMediaUnavailable = signal(false);
   readonly playbackTime = signal(0);
+  readonly atEnd = computed(() => this.duration() > 0 && this.playbackTime() >= this.duration());
 
   readonly showCancelModal = signal(false);
   readonly showDeleteModal = signal(false);
@@ -128,7 +129,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   });
   readonly activePlaybackTokenIndex = computed(() => {
     const currentTime = this.playbackTime();
-    if (!this.activeMedia()) {
+    if (!this.activeMedia() || this.atEnd()) {
       return null;
     }
 
@@ -489,6 +490,12 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.playbackTime.set((event.target as HTMLMediaElement).currentTime);
   }
 
+  onPlaybackEnded(media: HTMLMediaElement): void {
+    this.playing.set(false);
+    this.updateDuration(media);
+    this.playbackTime.set(this.duration() || media.currentTime);
+  }
+
   moveWord(direction: number): void {
     let next = this.focusWord() + direction;
     const words = this.editedTranscriptResults();
@@ -526,7 +533,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   togglePlay(): void {
     if (this.playing()) this.detailMedia?.nativeElement.pause();
-    else void this.listenAt(this.playbackTime());
+    else void this.listenAt(this.atEnd() || this.detailMedia?.nativeElement.ended ? 0 : this.playbackTime());
   }
 
   scrub(seconds: number): void {

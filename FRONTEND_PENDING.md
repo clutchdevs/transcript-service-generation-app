@@ -22,7 +22,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
 1. **Duración de archivos (FE-MD-002).** Presentación resuelta en frontend. Validar con un MP4 histórico de producción y seguir BE-109 con César.
-2. **Prueba móvil con archivos reales (FE-MD-001).** Se probó la reproducción en el listado. En detalle se confirmó el resaltado, el avance y el retroceso desde la barra, y la duración del video al cargar. Tras mover el reproductor arriba y revisar el editor, falta validar la lectura con el nuevo subrayado, agregar y cancelar una palabra con el teclado abierto, guardar y reabrir. También queda probar un trabajo cuyo original ya no esté disponible.
+2. **Prueba móvil con archivos reales (FE-MD-001).** Se probó la reproducción en el listado. En detalle se confirmó el resaltado, el avance y el retroceso desde la barra, y la duración del video al cargar. Tras mover el reproductor arriba y revisar el editor, falta validar la repetición al llegar al final y la lectura con el resaltado animado, agregar y cancelar una palabra con el teclado abierto, guardar y reabrir. También queda probar un trabajo cuyo original ya no esté disponible.
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
 4. **Menú de cuenta, Mi perfil y Configuración.** Seguir los tres pendientes de cuenta descritos abajo. En Nueva transcripción, revisar errores de carga y del proveedor y comprobar que se aplican las preferencias.
 5. **Editor (FE-ED-003).** Priorizar con la prueba móvil las mejoras para corregir varias palabras, insertar una palabra y consultar su confianza.
