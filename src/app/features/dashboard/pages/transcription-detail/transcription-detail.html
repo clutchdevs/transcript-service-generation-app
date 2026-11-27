@@ -173,17 +173,17 @@
               @if (activeMedia(); as media) {
                 @if (media.mediaType === 'video') {
                   <video #detailMedia playsinline [hidden]="videoFolded()" [src]="media.mediaUrl"
-                    (loadedmetadata)="mediaReady(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
+                    (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
                     (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></video>
                 } @else {
-                  <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)"
+                  <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)"
                     (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></audio>
                 }
               }
               <div class="transport-controls">
                 <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : 'Reproducir' }}</app-button>
                 <app-button variant="ghost" size="sm" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
-                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ clock(duration() || currentJob.durationSeconds || 0) }}</span>
+                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ formatDuration(currentJob) }}</span>
                 <select aria-label="Velocidad de reproducción" [value]="speed()" (change)="setSpeed($any($event.target).value)">
                   @for (rate of [0.75, 1, 1.25, 1.5, 2]; track rate) { <option [value]="rate" [selected]="rate === speed()">{{ rate }}×</option> }
                 </select>
@@ -329,7 +329,7 @@
             </div>
             <div>
               <dt class="text-sm font-medium text-gray-500">Duración</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ formatDuration(currentJob.durationSeconds) }}</dd>
+              <dd class="mt-1 text-sm text-gray-900">{{ formatDuration(currentJob) }}</dd>
             </div>
             <div>
               <dt class="text-sm font-medium text-gray-500">Tamaño del archivo</dt>

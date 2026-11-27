@@ -7,11 +7,11 @@
     </div>
     @if (activeMedia(); as media) {
       @if (media.mediaType === 'video') {
-        <video #player controls playsinline [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+        <video #player controls playsinline [src]="media.mediaUrl" (loadedmetadata)="updateDuration(job, player); onReady(player)" (durationchange)="updateDuration(job, player)"
           (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
           (error)="onMediaElementError(job, player)"></video>
       } @else {
-        <audio #player controls [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+        <audio #player controls [src]="media.mediaUrl" (loadedmetadata)="updateDuration(job, player); onReady(player)" (durationchange)="updateDuration(job, player)"
           (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
           (error)="onMediaElementError(job, player)"></audio>
       }
@@ -49,7 +49,7 @@
               }
               <div class="min-w-0">
                 <button type="button" class="file-title" (click)="onViewJob(job)">{{ title }}</button>
-                <div class="file-meta">{{ formatDuration(job.durationSeconds) }}
+                <div class="file-meta">{{ formatDuration(job) }}
                   <span class="mobile-status"> · {{ getStatusName(job.statusId) }}</span>
                   @if (isMediaUnavailable(job.id)) { <span> · Archivo no disponible</span> }
                 </div>

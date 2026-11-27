@@ -494,7 +494,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   mediaReady(media: HTMLMediaElement): void {
-    this.duration.set(Number.isFinite(media.duration) ? media.duration : 0);
+    this.updateDuration(media);
     media.playbackRate = this.speed();
     if (this.pendingSeek !== null) {
       media.currentTime = this.pendingSeek;
@@ -537,8 +537,15 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     return this.transcriptionsService.formatFileSize(bytes);
   }
 
-  formatDuration(seconds: number): string {
-    return this.transcriptionsService.formatDuration(seconds);
+  updateDuration(media: HTMLMediaElement): void {
+    const job = this.job();
+    if (!job || !Number.isFinite(media.duration) || media.duration <= 0) return;
+    this.duration.set(media.duration);
+    this.transcriptionsService.recordMediaDuration(job.id, media.duration);
+  }
+
+  formatDuration(job: TranscriptionJob): string {
+    return this.transcriptionsService.formatDuration(job.durationSeconds, job.id);
   }
 
   getStatusName(statusId: number): string {

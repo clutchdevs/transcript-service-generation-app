@@ -71,6 +71,7 @@ describe('TranscriptionDetail', () => {
     getJobMediaUrl: jest.Mock;
     formatFileSize: jest.Mock;
     formatDuration: jest.Mock;
+    recordMediaDuration: jest.Mock;
     getStatusName: jest.Mock;
     getLanguageName: jest.Mock;
   };
@@ -126,6 +127,7 @@ describe('TranscriptionDetail', () => {
       }),
       formatFileSize: jest.fn().mockReturnValue('1 KB'),
       formatDuration: jest.fn().mockReturnValue('0:10'),
+      recordMediaDuration: jest.fn(),
       getStatusName: jest.fn().mockReturnValue('Completado'),
       getLanguageName: jest.fn().mockReturnValue('Español'),
     };

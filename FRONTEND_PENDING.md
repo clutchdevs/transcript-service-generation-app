@@ -21,7 +21,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
-1. **Duración de archivos (FE-MD-002).** Resolver la presentación de duraciones desconocidas en el listado y el detalle.
+1. **Duración de archivos (FE-MD-002).** Presentación resuelta en frontend. Validar con un MP4 histórico de producción y seguir BE-109 con César.
 2. **Prueba móvil con archivos reales (FE-MD-001).** La posición del reproductor recibió el visto bueno. Falta corregir dos palabras con el teclado abierto, guardar y reabrir; probar también un video y un trabajo cuyo original ya no esté disponible.
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
 4. **Menú de cuenta, Mi perfil y Configuración.** Seguir los tres pendientes de cuenta descritos abajo. En Nueva transcripción, revisar errores de carga y del proveedor y comprobar que se aplican las preferencias.
@@ -418,7 +418,7 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
 
 ### FE-MD-002 · Duración desconocida en listado y detalle
 
-**Pendiente · 27 de noviembre de 2026.** En el listado se observaron MP4 completados con `0:00`. El backend inicializa la duración en cero y solo la calcula para audio. La tabla muestra `job.durationSeconds`; el navegador obtiene de forma independiente la duración del medio seleccionado.
+**Implementado en frontend · 27 de noviembre de 2026.** El listado y el detalle muestran «Duración no disponible» para medidas ausentes o inválidas. Al abrir un archivo se conserva en memoria su duración positiva y finita para ambas vistas. Al recargar la aplicación se vuelve a partir del dato de la API. Sigue pendiente validar con archivos reales de producción y resolver la persistencia en BE-109.
 
 - Mostrar «Duración no disponible» para un valor ausente, cero o inválido, en el listado y en los datos del detalle. Conservar las duraciones válidas informadas por la API.
 - Cuando el reproductor obtenga una duración positiva y finita, usarla para ese trabajo. Abrir el listado debe seguir sin solicitar los archivos de todas las filas.

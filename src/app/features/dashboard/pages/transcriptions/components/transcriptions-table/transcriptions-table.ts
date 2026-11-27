@@ -46,8 +46,14 @@ export class TranscriptionsTable implements OnChanges, OnDestroy {
     return this.transcriptionsService.formatFileSize(bytes);
   }
 
-  formatDuration(seconds: number): string {
-    return this.transcriptionsService.formatDuration(seconds);
+  formatDuration(job: TranscriptionJob): string {
+    return this.transcriptionsService.formatDuration(job.durationSeconds, job.id);
+  }
+
+  updateDuration(job: TranscriptionJob, player: HTMLMediaElement): void {
+    if (this.activeMedia()?.jobId === job.id && this.player?.nativeElement === player) {
+      this.transcriptionsService.recordMediaDuration(job.id, player.duration);
+    }
   }
 
   getStatusName(statusId: number): string {

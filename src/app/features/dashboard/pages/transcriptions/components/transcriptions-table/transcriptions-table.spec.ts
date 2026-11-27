@@ -21,6 +21,7 @@ describe('TranscriptionsTable', () => {
             getStatusName: jest.fn((statusId: number) => `${statusId}`),
             getLanguageName: jest.fn((languageCode: string) => languageCode),
             getJobMediaUrl: jest.fn(),
+            recordMediaDuration: jest.fn(),
           }
         },
         {
@@ -60,6 +61,23 @@ describe('TranscriptionsTable', () => {
     await first;
     expect(component.activeMedia()?.jobId).toBe('second');
     expect(component.loadingMediaJobId()).toBeNull();
+  });
+
+  it('measures only the selected video without preloading the other rows', async () => {
+    const api = TestBed.inject(TranscriptionsService);
+    const videoJob = { ...firstJob, durationSeconds: 0 };
+    fixture.componentRef.setInput('jobs', [videoJob, secondJob]);
+    fixture.detectChanges();
+    expect(api.getJobMediaUrl).not.toHaveBeenCalled();
+    (api.getJobMediaUrl as jest.Mock).mockResolvedValue({ ...media, mimeType: 'video/mp4', mediaType: 'video' });
+    await component.playJobMedia(videoJob);
+    fixture.detectChanges();
+    const player: HTMLVideoElement = fixture.nativeElement.querySelector('video');
+    jest.spyOn(player, 'pause').mockImplementation(() => {});
+    Object.defineProperty(player, 'duration', { value: 42.3 });
+    player.dispatchEvent(new Event('durationchange'));
+    expect(api.recordMediaDuration).toHaveBeenCalledWith(videoJob.id, 42.3);
+    expect(api.getJobMediaUrl).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a late response after the panel closes', async () => {

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Api, ApiResponse } from '../api/api';
@@ -38,6 +38,7 @@ const TRANSCRIPTION_ENDPOINTS = {
 })
 export class Transcriptions {
   private api = inject(Api);
+  private readonly mediaDurations = signal(new Map<string, number>());
 
   /**
    * List transcription jobs for a user
@@ -243,10 +244,16 @@ export class Transcriptions {
     return parseFloat((size / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
 
-  /**
-   * Format duration from seconds to human readable
-   */
-  formatDuration(seconds: number): string {
+  recordMediaDuration(jobId: string, seconds: number): void {
+    if (!Number.isFinite(seconds) || seconds <= 0 || this.mediaDurations().get(jobId) === seconds) return;
+    this.mediaDurations.update(durations => new Map(durations).set(jobId, seconds));
+  }
+
+  formatDuration(reported: number | null | undefined, jobId?: string): string {
+    const value = (jobId ? this.mediaDurations().get(jobId) : undefined) ?? reported;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 'Duración no disponible';
+    if (value < 1) return '<1 s';
+    const seconds = Math.floor(value);
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;

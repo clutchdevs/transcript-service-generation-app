@@ -28,6 +28,19 @@ describe('Transcriptions', () => {
     expect(service).toBeTruthy();
   });
 
+  it.each([undefined, null, 0, -1, Infinity, NaN])('labels an unavailable duration (%s)', value => {
+    expect(service.formatDuration(value, 'video')).toBe('Duración no disponible');
+  });
+
+  it('retains a reliable measurement for its job across views', () => {
+    service.recordMediaDuration('video', 65.8);
+    service.recordMediaDuration('video', Infinity);
+    expect(service.formatDuration(0, 'video')).toBe('1:05');
+    expect(service.formatDuration(0, 'unopened')).toBe('Duración no disponible');
+    expect(service.formatDuration(3601, 'audio')).toBe('1:00:01');
+    expect(service.formatDuration(0.3, 'short')).toBe('<1 s');
+  });
+
   it('should get a job by id and normalize backend fields', async () => {
     const promise = service.getJobById('job-1');
     const req = httpMock.expectOne(`${environment.apiUrl}/api/transcription/jobs/job-1`);
