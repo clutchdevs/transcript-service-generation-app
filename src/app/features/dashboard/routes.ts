@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import type { TranscriptionDetail } from './pages/transcription-detail/transcription-detail';
 import { authGuard } from '../../core/guards/auth/auth.guard';
 
 export const dashboardRoutes: Routes = [
@@ -15,6 +16,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'transcriptions/:id',
+        canDeactivate: [(detail: TranscriptionDetail) => detail.canLeave()],
         loadComponent: () =>
           import('./pages/transcription-detail/transcription-detail').then(m => m.TranscriptionDetail),
       },

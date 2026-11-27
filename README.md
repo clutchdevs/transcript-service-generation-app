@@ -6,10 +6,10 @@ Dashboard Angular 21.2 para cargar archivos de audio y video, seguir trabajos de
 
 Con las dependencias de `package-lock.json`, usar `npm ci` para instalar, `npm start` para abrir el servidor de desarrollo, `npm test` para ejecutar Jest y `npm run build` para compilar. El servidor local escucha por defecto en `http://localhost:4200`. Los entornos Angular de desarrollo y producción apuntan a la API y a Centrifugo remotos.
 
-## Estado al 26 de noviembre de 2026
+## Estado al 27 de noviembre de 2026
 
 - **Procesamiento de archivos.** El dashboard permite crear, consultar, renombrar, cancelar y eliminar trabajos. El editor conserva la estructura de Speechmatics, aplica las preferencias de edición y autoguardado, y marca como guardada cada versión cuando la API la confirma.
-- **Reproducción.** El dashboard incorpora reproducción de audio y video en listado y detalle, sincronización por palabra y soporte de carga WebM y MOV. Quedan pendientes el rediseño de la interfaz y la verificación en navegador.
+- **Reproducción.** El detalle agrupa el texto por intervenciones, reproduce desde la marca de tiempo y permite comparar el original con la versión corregida. El lector móvil pliega los controles durante la corrección de una palabra. Quedan pendientes la prueba en un teléfono físico con audio o video real y el rediseño del listado.
 - **Eventos de trabajos.** Centrifugo entrega avisos al canal de cada usuario y el listado consulta la API cada 15 segundos mientras hay trabajos pendientes. La prueba de apertura del WebSocket devolvió `101` con los dos orígenes web de producción y `403` con `http://localhost:4200`. Falta comprobar la entrega de una publicación real en una sesión autenticada.
 - **Micrófono.** La pantalla de transcripción en vivo simula la sesión. En la copia local de `master` del backend no se encontraron las rutas del relay de Speechmatics. La consulta pública sin credenciales a `GET /api/transcription/realtime/config` devolvió `404`.
 

@@ -1,4 +1,44 @@
-// Estilos específicos del componente de detalles de transcripción
-// La mayoría de los estilos están en el HTML usando Tailwind CSS
+.reader {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.reader-head, .save-line, .passage-meta, .transport-controls, .edit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.reader-head { justify-content: space-between; gap: 1rem; }
+.reader-head h3 { font-size: 1.2rem; font-weight: 650; color: #172554; }
+.reader-options { position: relative; }
+.reader-options summary { cursor: pointer; font-size: .875rem; padding: .65rem; }
+.options-panel {
+  position: absolute; right: 0; top: 100%; z-index: 3;
+  display: grid; width: max-content; max-width: 80vw; padding: .5rem;
+  background: white; border: 1px solid #dbe3ee; border-radius: .6rem; box-shadow: 0 5px 20px #17255418;
+}
+.save-line { margin-top: .8rem; }
+.passage { border-top: 1px solid #e5e7eb; margin-top: 1.25rem; padding-top: 1rem; scroll-margin-block: 4rem 10rem; }
+.passage-meta { color: #475569; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.passage-text { max-width: 68ch; line-height: 1.9; color: #1f2937; overflow-wrap: anywhere; }
+.word { font: inherit; cursor: text; border-radius: .2rem; }
+.word:hover, .word:focus-visible { background: #eef2ff; outline: 1px solid #818cf8; }
+.spoken { background: #d1fae5; border-radius: .2rem; scroll-margin-block: 5rem 10rem; }
+.selected { outline: 2px solid #6366f1; }
+.correction { margin-top: .75rem; border-inline-start: 3px solid #6366f1; background: #f5f7ff; padding: .8rem; }
+.correction label { display: block; font-size: .875rem; font-weight: 600; }
+.word-input { display: block; width: 100%; max-width: 30rem; padding: .6rem; margin: .3rem 0 .6rem; font-size: 1rem; border: 1px solid #64748b; border-radius: .4rem; background: white; }
+.edit-actions { margin-top: .5rem; }
+.transport { position: sticky; bottom: 0; z-index: 2; padding: .65rem 1rem; border: 1px solid #cbd5e1; border-radius: .75rem; background: white; box-shadow: 0 2px 12px #0f172a16; }
+.transport video { width: 100%; max-height: 25vh; background: black; }
+.transport-controls { font-size: .875rem; }
+.transport-controls select { padding: .45rem; }
+.transport input { width: 100%; accent-color: #4f46e5; }
+@media (max-width: 640px) {
+  :host { display: block; margin-inline: -1rem; }
+  .transport { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+  .transport.typing { display: none; }
+  .correction { scroll-margin-block: 1rem; }
+}
 
 

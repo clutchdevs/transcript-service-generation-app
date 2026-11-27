@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, effect, untracked, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Component, inject, signal, computed, effect, untracked, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
@@ -29,6 +29,7 @@ import {
   standalone: true,
   imports: [CommonModule, Button, Modal],
   templateUrl: './transcription-detail.html',
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
   styleUrl: './transcription-detail.scss'
 })
 export class TranscriptionDetail implements OnInit, OnDestroy {
@@ -45,6 +46,18 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private autosaveTimeout: ReturnType<typeof setTimeout> | null = null;
   private relativeTimeInterval: ReturnType<typeof setInterval> | null = null;
   private lastHandledRealtimeEventKey: string | null = null;
+  private view = inject(ChangeDetectorRef);
+  private host: ElementRef<HTMLElement> = inject(ElementRef);
+  private pendingSeek: number | null = null;
+  private resumeOnReady = false;
+  private leaveDecision?: (leave: boolean) => void;
+  readonly leaveOpen = signal(false);
+  readonly restoreOpen = signal(false);
+  readonly videoFolded = signal(false);
+  readonly playing = signal(false);
+  readonly duration = signal(0);
+  readonly speed = signal(1);
+  readonly focusWord = signal(0);
   private mediaErrorRetried = false;
 
   @ViewChild('detailMedia') private detailMedia?: ElementRef<HTMLMediaElement>;
@@ -59,7 +72,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly editingTokenIndex = signal<number | null>(null);
   readonly editingTokenValue = signal('');
   readonly showDeletedTokens = signal(false);
-  readonly transcriptMode = signal<'original' | 'edited'>('original');
+  readonly transcriptMode = signal<'original' | 'corrected' | 'edited'>('original');
   readonly saveStatus = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
   readonly lastSavedAt = signal<number | null>(null);
   readonly nowTimestamp = signal(Date.now());
@@ -82,17 +95,36 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   // Computed signals
   readonly hasTranscript = computed(() => !!this.transcript() && this.transcript().length > 0);
-  readonly activeTranscript = computed(() => this.transcriptMode() === 'edited' ? this.editedTranscript() : this.transcript());
+  readonly activeTranscript = computed(() => this.transcriptMode() !== 'original' ? this.editedTranscript() : this.transcript());
   readonly hasSummary = computed(() => this.summaryContent().trim().length > 0);
   readonly translationLanguageCodes = computed(() => Object.keys(this.translationsMap()));
   readonly hasTranslations = computed(() => this.translationLanguageCodes().length > 0);
-  readonly visibleEditedTranscriptResults = computed(() => {
-    const results = this.editedTranscriptResults();
-    return this.showDeletedTokens() ? results : results.filter((result) => !isDeletedResult(result));
-  });
-  readonly playbackTranscriptResults = computed(() => this.transcriptMode() === 'edited'
+  readonly playbackTranscriptResults = computed(() => this.transcriptMode() !== 'original'
     ? this.editedTranscriptResults()
     : this.originalTranscriptResults());
+  readonly hasCorrections = computed(() => this.editedTranscriptResults().some(r => r.edit) ||
+    this.editedTranscript() !== this.transcript() && !!this.job()?.editedTranscript);
+  readonly paragraphs = computed(() => {
+    const paragraphs: { speaker?: string; start: number; words: { index: number; text: string; space: boolean; deleted: boolean }[] }[] = [];
+    let previous: TranscriptResult | undefined;
+    this.playbackTranscriptResults().forEach((result, index) => {
+      const deleted = isDeletedResult(result);
+      if (deleted && !(this.transcriptMode() === 'edited' && this.showDeletedTokens())) return;
+      let paragraph = paragraphs.at(-1);
+      const speaker = result.alternatives?.[0]?.speaker;
+      if (!paragraph || (result.type !== 'punctuation' && (
+        (speaker && speaker !== paragraph.speaker) || result.start_time - (previous?.end_time ?? 0) >= 2 ||
+        (paragraph.words.length >= 55 && previous?.type === 'punctuation') || paragraph.words.length >= 100))) {
+        paragraph = { speaker, start: result.start_time, words: [] };
+        paragraphs.push(paragraph);
+      }
+      const space = paragraph.words.length > 0 && result.attaches_to !== 'previous' && result.attaches_to !== 'both'
+        && previous?.attaches_to !== 'next' && previous?.attaches_to !== 'both';
+      paragraph.words.push({ index, text: getResultContent(result), space, deleted });
+      previous = result;
+    });
+    return paragraphs;
+  });
   readonly activePlaybackTokenIndex = computed(() => {
     const currentTime = this.playbackTime();
     if (!this.activeMedia()) {
@@ -255,7 +287,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       this.job.set(null);
       this.resetTranscriptState();
     }
-    this.isLoading.set(true);
+    this.isLoading.set(!sameJob);
     this.error.set(null);
 
     try {
@@ -279,12 +311,38 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     }
   }
 
-  setTranscriptMode(mode: 'original' | 'edited'): void {
-    if (mode === 'edited' && !this.hasTranscript()) {
-      this.toast.info('No hay transcripción original para editar.');
-      return;
-    }
+  setTranscriptMode(mode: 'original' | 'corrected' | 'edited'): void {
+    this.commitTokenEdit();
     this.transcriptMode.set(mode);
+  }
+
+  hasPendingWork(): boolean {
+    const index = this.editingTokenIndex();
+    return !!this.job() && (this.hasUnsavedChanges() || this.saveStatus() === 'saving' ||
+      (index !== null && this.editingTokenValue() !== getResultContent(this.editedTranscriptResults()[index])));
+  }
+
+  beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasPendingWork()) event.preventDefault();
+  }
+
+  canLeave(): boolean | Promise<boolean> {
+    if (!this.hasPendingWork()) return true;
+    this.leaveDecision?.(false);
+    this.leaveOpen.set(true);
+    return new Promise(resolve => this.leaveDecision = resolve);
+  }
+
+  finishLeave(leave: boolean): void {
+    this.leaveOpen.set(false);
+    this.leaveDecision?.(leave);
+    this.leaveDecision = undefined;
+  }
+
+  async saveAndLeave(): Promise<void> {
+    this.commitTokenEdit();
+    if (this.hasUnsavedChanges()) await this.saveEditsManually();
+    if (!this.hasPendingWork()) this.finishLeave(true);
   }
 
   async saveEditsManually(): Promise<void> {
@@ -301,6 +359,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   restoreEditedFromOriginal(): void {
+    this.restoreOpen.set(false);
+    this.cancelTokenEdit();
     this.setEditedTranscriptResults(cloneTranscriptResults(this.originalTranscriptResults()));
     this.markEditedTranscriptDirty();
     this.toast.info('Se restauró el texto original en la versión editable.');
@@ -308,12 +368,20 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   startTokenEdit(index: number): void {
     const result = this.editedTranscriptResults()[index];
-    if (!result || isDeletedResult(result)) {
+    if (!result) {
       return;
     }
 
+    if (this.editingTokenIndex() !== index) this.commitTokenEdit();
+    this.detailMedia?.nativeElement.pause();
+    this.resumeOnReady = false;
+    this.focusWord.set(index);
     this.editingTokenIndex.set(index);
     this.editingTokenValue.set(getResultContent(result));
+    this.view.detectChanges();
+    const input = this.host.nativeElement.querySelector<HTMLInputElement>('.word-input');
+    input?.focus();
+    input?.select();
   }
 
   onTokenEditInput(event: Event): void {
@@ -324,7 +392,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     const index = this.editingTokenIndex();
     const nextContent = this.editingTokenValue().trim();
 
-    if (index === null || !nextContent) {
+    if (index === null || !nextContent || nextContent === getResultContent(this.editedTranscriptResults()[index])) {
       this.cancelTokenEdit();
       return;
     }
@@ -337,6 +405,13 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   cancelTokenEdit(): void {
     this.editingTokenIndex.set(null);
     this.editingTokenValue.set('');
+  }
+
+  finishWord(confirm: boolean): void {
+    if (confirm) this.commitTokenEdit();
+    else this.cancelTokenEdit();
+    this.view.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>(`[data-word="${this.focusWord()}"]`)?.focus({ preventScroll: true });
   }
 
   insertTokenAfter(index: number): void {
@@ -366,15 +441,20 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
     this.isLoadingMedia.set(true);
     await this.loadMediaUrl(false);
-    this.isLoadingMedia.set(false);
+    if (this.job()?.id === currentJob.id) this.isLoadingMedia.set(false);
   }
 
   async onMediaElementError(): Promise<void> {
     if (this.mediaErrorRetried) {
-      this.toast.error('No pudimos reproducir este archivo.');
+      this.activeMedia.set(null);
+      this.playing.set(false);
+      this.duration.set(0);
+      this.toast.error('No pudimos reproducir este archivo. Podés volver a intentarlo.');
       return;
     }
 
+    this.pendingSeek = this.pendingSeek ?? this.playbackTime();
+    this.resumeOnReady ||= this.playing();
     await this.loadMediaUrl(true);
   }
 
@@ -382,48 +462,61 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.playbackTime.set((event.target as HTMLMediaElement).currentTime);
   }
 
-  seekToToken(index: number): void {
-    const result = this.playbackTranscriptResults()[index];
+  moveWord(direction: number): void {
+    let next = this.focusWord() + direction;
+    const words = this.editedTranscriptResults();
+    while (words[next] && isDeletedResult(words[next]) && !this.showDeletedTokens()) next += direction;
+    if (words[next]) this.startTokenEdit(next);
+  }
+
+  clock(seconds: number): string {
+    const time = Math.max(0, Math.floor(seconds || 0));
+    return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
+  }
+
+  async listenAt(seconds: number): Promise<void> {
+    if (!Number.isFinite(seconds) || this.isMediaUnavailable()) return;
+    this.pendingSeek = Math.max(0, seconds);
+    this.resumeOnReady = true;
     const media = this.detailMedia?.nativeElement;
-    if (!result || !media || !this.activeMedia()) {
-      return;
-    }
-
-    media.currentTime = result.start_time;
-    this.playbackTime.set(result.start_time);
-    void media.play().catch(() => {
-      // Browser autoplay policies can reject play; seeking still succeeded.
-    });
+    if (media && media.readyState >= 1) this.mediaReady(media);
+    else if (!this.activeMedia()) await this.loadMediaForPlayback();
   }
 
-  tokenContent(result: EditableTranscriptResult | TranscriptResult): string {
-    return getResultContent(result);
+  mediaReady(media: HTMLMediaElement): void {
+    this.duration.set(Number.isFinite(media.duration) ? media.duration : 0);
+    media.playbackRate = this.speed();
+    if (this.pendingSeek !== null) {
+      media.currentTime = this.pendingSeek;
+      this.playbackTime.set(media.currentTime);
+      this.pendingSeek = null;
+    }
+    if (this.resumeOnReady) {
+      this.resumeOnReady = false;
+      void media.play().catch(() => this.playing.set(false));
+    }
   }
 
-  tokenClasses(result: EditableTranscriptResult | TranscriptResult, index?: number): string {
-    const base = 'mr-1 inline-flex items-center rounded px-1.5 py-1 text-sm leading-6 transition';
-    const activeClasses = index !== undefined && this.activePlaybackTokenIndex() === index
-      ? ' ring-2 ring-green-400 ring-offset-1'
-      : '';
+  togglePlay(): void {
+    if (this.playing()) this.detailMedia?.nativeElement.pause();
+    else void this.listenAt(this.playbackTime());
+  }
 
-    if ('edit' in result && result.edit?.status === 'deleted') {
-      return `${base}${activeClasses} bg-red-50 text-red-500 line-through border border-red-100`;
+  scrub(seconds: number): void {
+    const media = this.detailMedia?.nativeElement;
+    if (media && media.readyState >= 1) {
+      media.currentTime = Math.max(0, seconds);
+      this.playbackTime.set(media.currentTime);
     }
+  }
 
-    if ('edit' in result && result.edit?.status === 'inserted') {
-      return `${base}${activeClasses} bg-blue-50 text-blue-800 border border-blue-200`;
-    }
+  setSpeed(value: string): void {
+    this.speed.set(Number(value));
+    if (this.detailMedia) this.detailMedia.nativeElement.playbackRate = this.speed();
+  }
 
-    if ('edit' in result && result.edit?.status === 'modified') {
-      return `${base}${activeClasses} bg-violet-50 text-violet-800 border border-violet-200`;
-    }
-
-    const confidence = result.alternatives?.[0]?.confidence;
-    if (typeof confidence === 'number' && confidence < 0.75) {
-      return `${base}${activeClasses} bg-amber-50 text-amber-900 border border-amber-200`;
-    }
-
-    return `${base}${activeClasses} text-gray-800 hover:bg-gray-100`;
+  returnToAudio(): void {
+    this.host.nativeElement.querySelector('.spoken')?.scrollIntoView({ block: 'center' });
   }
 
   goBack(): void {
@@ -518,8 +611,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     }
 
     this.initializeEditableTranscript(job, transcriptText);
-    if (applyInitialMode && transcriptText && this.editorDefaults.startInEditableMode) {
-      this.transcriptMode.set('edited');
+    if (applyInitialMode && transcriptText) {
+      this.transcriptMode.set(this.editorDefaults.startInEditableMode && this.editedTranscriptResults().length ? 'edited' : this.hasCorrections() ? 'corrected' : 'original');
     }
   }
 
@@ -616,7 +709,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
     this.setEditedTranscriptResults(editableResults);
     this.savedEditedTranscriptSnapshot.set(serializeTranscriptResults(editableResults));
-    this.editedTranscript.set(composeTranscriptFromResults(editableResults) || originalText);
+    this.editedTranscript.set(editableResults.length ? composeTranscriptFromResults(editableResults) : originalText);
     this.lastSavedAt.set(null);
     this.saveStatus.set('idle');
   }
@@ -674,10 +767,12 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
     try {
       const media = await this.transcriptionsService.getJobMediaUrl(currentJob.id);
+      if (this.job()?.id !== currentJob.id) return;
       this.activeMedia.set(media);
       this.isMediaUnavailable.set(false);
       this.mediaErrorRetried = retried;
     } catch (error) {
+      if (this.job()?.id !== currentJob.id) return;
       if (this.getErrorStatus(error) === 410) {
         this.isMediaUnavailable.set(true);
         this.activeMedia.set(null);
@@ -703,6 +798,12 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   private resetTranscriptState(): void {
     this.clearAutosaveTimeout();
+    this.pendingSeek = null;
+    this.resumeOnReady = false;
+    this.duration.set(0);
+    this.playing.set(false);
+    this.videoFolded.set(false);
+    this.focusWord.set(0);
     this.transcriptMode.set('original');
     this.transcript.set('');
     this.editedTranscript.set('');

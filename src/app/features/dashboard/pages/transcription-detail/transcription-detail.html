@@ -47,222 +47,89 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main Content -->
       <div class="lg:col-span-2 space-y-6">
-        <!-- Media Playback -->
-        @if (isCompleted()) {
-          <div class="bg-white shadow rounded-lg p-6 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-lg font-semibold text-gray-900">Media original</h3>
-                <p class="text-sm text-gray-600">Reproduce el archivo usado para generar esta transcripción.</p>
-              </div>
-              @if (!activeMedia() && !isMediaUnavailable()) {
-                <app-button
-                  variant="secondary"
-                  size="sm"
-                  [loading]="isLoadingMedia()"
-                  (clicked)="loadMediaForPlayback()"
-                >
-                  Reproducir media
-                </app-button>
-              }
-            </div>
-
-            @if (activeMedia()) {
-              @if (activeMedia()?.mediaType === 'video') {
-                <video
-                  #detailMedia
-                  controls
-                  class="max-h-[420px] w-full rounded-lg border border-gray-200 bg-black"
-                  (timeupdate)="onMediaTimeUpdate($event)"
-                  (error)="onMediaElementError()"
-                >
-                  <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
-                </video>
-              } @else {
-                <audio
-                  #detailMedia
-                  controls
-                  class="w-full"
-                  (timeupdate)="onMediaTimeUpdate($event)"
-                  (error)="onMediaElementError()"
-                >
-                  <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
-                </audio>
-              }
-            } @else if (isMediaUnavailable()) {
-              <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">
-                El media original no está disponible para este job.
-              </div>
-            }
-          </div>
-        }
-
-        <!-- Transcript Section -->
-        <div class="bg-white shadow rounded-lg p-6">
-          <div class="flex flex-col gap-3 mb-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap gap-2">
-                <app-button
-                  [variant]="transcriptMode() === 'original' ? 'primary' : 'secondary'"
-                  size="sm"
-                  (clicked)="setTranscriptMode('original')"
-                >
-                  Original
-                </app-button>
-                <app-button
-                  [variant]="transcriptMode() === 'edited' ? 'primary' : 'secondary'"
-                  size="sm"
-                  [disabled]="!hasTranscript()"
-                  (clicked)="setTranscriptMode('edited')"
-                >
-                  Editable
-                </app-button>
-              </div>
-
-              @if (hasTranscript()) {
-                <div class="flex flex-wrap gap-2">
-                  @if (transcriptMode() === 'edited') {
-                    <app-button
-                      variant="secondary"
-                      size="sm"
-                      icon="M13 16h-1v-4h-1m1-4h.01M12 18a6 6 0 100-12 6 6 0 000 12z"
-                      iconPosition="left"
-                      (clicked)="restoreEditedFromOriginal()"
-                    >
-                      Restaurar original
-                    </app-button>
-                    <app-button
-                      variant="primary"
-                      size="sm"
-                      [loading]="saveStatus() === 'saving'"
-                      [disabled]="!canSaveEdits()"
-                      (clicked)="saveEditsManually()"
-                    >
-                      Guardar cambios
-                    </app-button>
-                  }
-
-                  <app-button
-                    variant="secondary"
-                    size="sm"
-                    icon="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                    iconPosition="left"
-                    (clicked)="copyTranscript()"
-                    title="Copiar al portapapeles"
-                  >
-                    Copiar
-                  </app-button>
-                  <app-button
-                    variant="secondary"
-                    size="sm"
-                    icon="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                    iconPosition="left"
-                    (clicked)="downloadTranscript()"
-                    title="Descargar como archivo de texto"
-                  >
-                    Descargar
-                  </app-button>
-                </div>
-              }
-            </div>
-
-            @if (transcriptMode() === 'edited') {
+        <div class="reader bg-white shadow rounded-lg">
+          @if (hasTranscript()) {
+            <header class="reader-head">
+              <h3>{{ transcriptMode() === 'original' || !hasCorrections() ? 'Transcripción original' : 'Transcripción corregida' }}</h3>
               <div class="flex flex-wrap items-center gap-2">
-                <span [class]="saveStatusBadgeClasses()">
-                  @if (saveStatusMessage()) {
-                    {{ saveStatusMessage() }}
-                  } @else if (hasUnsavedChanges()) {
-                    Cambios sin guardar
-                  } @else {
-                    Sin cambios pendientes.
-                  }
-                </span>
-                @if (lastSavedRelative() && saveStatus() !== 'saving') {
-                  <span class="text-xs text-gray-500">Último guardado {{ lastSavedRelative() }}</span>
+                @if (editedTranscriptResults().length) {
+                  <app-button size="sm" (clicked)="setTranscriptMode(transcriptMode() === 'edited' ? 'corrected' : 'edited')">
+                    {{ transcriptMode() === 'edited' ? 'Terminar corrección' : 'Corregir' }}
+                  </app-button>
                 }
-                <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">
-                  {{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}
-                </app-button>
-              </div>
-            }
-          </div>
-
-          @if (isLoadingTranscript()) {
-            <div class="flex items-center justify-center py-8">
-              <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-              <span class="ml-3 text-gray-600">Cargando transcripción...</span>
-            </div>
-          } @else if (hasTranscript()) {
-            @if (transcriptMode() === 'edited') {
-              <div class="rounded-md border border-gray-200 bg-gray-50 p-4">
-                <div class="mb-3 flex flex-wrap gap-2 text-xs text-gray-600">
-                  <span class="rounded-full bg-amber-50 px-2 py-1 text-amber-800 ring-1 ring-amber-200">Baja confianza</span>
-                  <span class="rounded-full bg-violet-50 px-2 py-1 text-violet-800 ring-1 ring-violet-200">Modificada</span>
-                  <span class="rounded-full bg-blue-50 px-2 py-1 text-blue-800 ring-1 ring-blue-200">Insertada</span>
-                  <span class="rounded-full bg-red-50 px-2 py-1 text-red-700 ring-1 ring-red-200">Eliminada</span>
-                </div>
-
-                <div class="min-h-[280px] rounded-md bg-white p-4 leading-9 shadow-inner">
-                  @for (result of editedTranscriptResults(); track $index) {
-                    @if (showDeletedTokens() || result.edit?.status !== 'deleted') {
-                      <span class="group relative mr-1 inline-flex items-center gap-1 align-baseline">
-                        @if (editingTokenIndex() === $index) {
-                          <input
-                            type="text"
-                            [value]="editingTokenValue()"
-                            (input)="onTokenEditInput($event)"
-                            (keydown.enter)="commitTokenEdit()"
-                            (keydown.escape)="cancelTokenEdit()"
-                            (blur)="commitTokenEdit()"
-                            class="w-28 rounded border border-blue-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            autofocus
-                          />
-                        } @else {
-                          <button
-                            type="button"
-                            [class]="tokenClasses(result, $index)"
-                            [title]="'Inicio ' + result.start_time + 's · Fin ' + result.end_time + 's'"
-                            (click)="seekToToken($index)"
-                          >
-                            {{ tokenContent(result) }}
-                          </button>
-                        }
-
-                        <span class="hidden items-center gap-1 rounded-md border border-gray-200 bg-white px-1 py-0.5 shadow-sm group-hover:inline-flex">
-                          @if (result.edit?.status !== 'deleted') {
-                            <button type="button" class="text-xs text-blue-600 hover:text-blue-800" (click)="startTokenEdit($index)">Editar</button>
-                          }
-                          <button type="button" class="text-xs text-blue-600 hover:text-blue-800" (click)="insertTokenAfter($index)">+ después</button>
-                          @if (result.edit?.status === 'deleted' || result.edit?.status === 'modified' || result.edit?.status === 'inserted') {
-                            <button type="button" class="text-xs text-gray-600 hover:text-gray-900" (click)="restoreToken($index)">Restaurar</button>
-                          }
-                          @if (result.edit?.status !== 'deleted') {
-                            <button type="button" class="text-xs text-red-600 hover:text-red-800" (click)="deleteToken($index)">Eliminar</button>
-                          }
-                        </span>
-                      </span>
+                @if (hasCorrections()) {
+                  <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode(transcriptMode() === 'original' ? 'corrected' : 'original')">
+                    {{ transcriptMode() === 'original' ? 'Ver corregida' : 'Ver original' }}
+                  </app-button>
+                }
+                <details class="reader-options">
+                  <summary>Opciones</summary>
+                  <div class="options-panel">
+                    <app-button variant="ghost" size="sm" (clicked)="copyTranscript()">Copiar texto visible</app-button>
+                    <app-button variant="ghost" size="sm" (clicked)="downloadTranscript()">Descargar texto visible</app-button>
+                    @if (transcriptMode() === 'edited') {
+                      <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
+                      <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
                     }
-                  }
-                </div>
+                  </div>
+                </details>
               </div>
-            } @else {
-              <div class="rounded-md border border-gray-200 bg-white p-4 leading-9">
-                @if (originalTranscriptResults().length > 0) {
-                  @for (result of originalTranscriptResults(); track $index) {
-                    <button
-                      type="button"
-                      [class]="tokenClasses(result, $index)"
-                      [title]="'Inicio ' + result.start_time + 's · Fin ' + result.end_time + 's'"
-                      (click)="seekToToken($index)"
-                    >
-                      {{ tokenContent(result) }}
-                    </button>
-                  }
-                } @else {
-                  <p class="text-gray-700 whitespace-pre-wrap leading-relaxed">{{ transcript() }}</p>
-                }
+            </header>
+            @if (transcriptMode() === 'edited' || hasUnsavedChanges() || saveStatus() === 'error') {
+              <div class="save-line">
+                <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
+                @if (lastSavedRelative() && saveStatus() !== 'saving') { <small>Último guardado {{ lastSavedRelative() }}</small> }
+                <app-button size="sm" variant="secondary" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">Guardar cambios</app-button>
               </div>
             }
+          }
+          @if (isLoadingTranscript()) {
+            <p>Cargando transcripción…</p>
+          } @else if (hasTranscript()) {
+            @for (paragraph of paragraphs(); track $index) {
+              <section class="passage">
+                <div class="passage-meta">
+                  @if (paragraph.start >= 0) {
+                    <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" [ariaLabel]="'Escuchar desde ' + clock(paragraph.start)" (clicked)="listenAt(paragraph.start)">▷ {{ clock(paragraph.start) }}</app-button>
+                  }
+                  @if (paragraph.speaker) { <span>{{ paragraph.speaker }}</span> }
+                </div>
+                <p class="passage-text">@for (word of paragraph.words; track word.index) {<ng-container>{{ word.space ? ' ' : '' }}</ng-container>@if (transcriptMode() === 'edited') {
+                    <button type="button" class="word" [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index"
+                      [class.selected]="editingTokenIndex() === word.index" [class.line-through]="word.deleted"
+                      [attr.tabindex]="word.index === focusWord() || word === paragraph.words[0] ? 0 : -1"
+                      (click)="startTokenEdit(word.index)">{{ word.text }}</button>
+                  } @else {<span [class.spoken]="activePlaybackTokenIndex() === word.index">{{ word.text }}</span>}
+                }</p>
+                @let idx = editingTokenIndex();
+                @if (idx !== null && idx >= paragraph.words[0].index && idx <= paragraph.words[paragraph.words.length - 1].index) {
+                  <div class="correction">
+                    @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
+                      <label>Corregir palabra
+                        <input class="word-input" type="text" [value]="editingTokenValue()" (input)="onTokenEditInput($event)"
+                          (keydown.enter)="finishWord(true)" (keydown.escape)="finishWord(false)" />
+                      </label>
+                      <div class="flex flex-wrap gap-1">
+                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">Confirmar</app-button>
+                        <app-button size="sm" variant="ghost" (clicked)="finishWord(false)">Cancelar</app-button>
+                      </div>
+                    }
+                    <div class="edit-actions">
+                      <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
+                      <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
+                      <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
+                      @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
+                        <app-button variant="ghost" size="sm" (clicked)="commitTokenEdit(); insertTokenAfter(idx); startTokenEdit(idx + 1)">Insertar después</app-button>
+                        <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
+                      }
+                      @if (editedTranscriptResults()[idx].edit) {
+                        <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
+                      }
+                    </div>
+                  </div>
+                }
+              </section>
+            } @empty { <p class="passage-text whitespace-pre-wrap">{{ activeTranscript() }}</p> }
           } @else if (isPending()) {
             <div class="text-center py-8 text-gray-500">
               <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -298,6 +165,39 @@
           }
         </div>
 
+        @if (isCompleted()) {
+          <section class="transport" aria-label="Reproductor del archivo original" [class.typing]="editingTokenIndex() !== null">
+            @if (isMediaUnavailable()) {
+              <p role="status">El archivo original ya no está disponible.</p>
+            } @else {
+              @if (activeMedia(); as media) {
+                @if (media.mediaType === 'video') {
+                  <video #detailMedia playsinline [hidden]="videoFolded()" [src]="media.mediaUrl"
+                    (loadedmetadata)="mediaReady(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
+                    (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></video>
+                } @else {
+                  <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)"
+                    (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></audio>
+                }
+              }
+              <div class="transport-controls">
+                <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : 'Reproducir' }}</app-button>
+                <app-button variant="ghost" size="sm" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
+                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ clock(duration() || currentJob.durationSeconds || 0) }}</span>
+                <select aria-label="Velocidad de reproducción" [value]="speed()" (change)="setSpeed($any($event.target).value)">
+                  @for (rate of [0.75, 1, 1.25, 1.5, 2]; track rate) { <option [value]="rate" [selected]="rate === speed()">{{ rate }}×</option> }
+                </select>
+                @if (activeMedia()?.mediaType === 'video') {
+                  <app-button variant="ghost" size="sm" (clicked)="videoFolded.set(!videoFolded())">{{ videoFolded() ? 'Mostrar video' : 'Plegar video' }}</app-button>
+                }
+                @if (activePlaybackTokenIndex() != null && activePlaybackTokenIndex()! >= 0) {
+                  <app-button variant="ghost" size="sm" (clicked)="returnToAudio()">Volver al audio</app-button>
+                }
+              </div>
+              <input type="range" aria-label="Posición de reproducción" [max]="duration()" step="0.1" [disabled]="!duration()" [value]="playbackTime()" (input)="scrub($any($event.target).valueAsNumber)" />
+            }
+          </section>
+        }
         @if (hasSummary() || summarizationErrors().length > 0) {
           <div class="bg-white shadow rounded-lg p-6 space-y-3">
             <h3 class="text-lg font-semibold text-gray-900">Resumen</h3>
@@ -524,5 +424,21 @@
   <div modal-footer class="flex gap-3">
     <app-button variant="secondary" (clicked)="onCloseEditTitleModal()">Cancelar</app-button>
     <app-button variant="primary" (clicked)="onConfirmEditTitle()">Guardar</app-button>
+  </div>
+</app-modal>
+<app-modal [open]="restoreOpen()" title="Restaurar toda la transcripción" (closed)="restoreOpen.set(false)">
+  <p>Se reemplazarán todas las correcciones de este trabajo por el texto original.</p>
+  <div modal-footer class="flex flex-wrap gap-2">
+    <app-button variant="ghost" (clicked)="restoreOpen.set(false)">Cancelar</app-button>
+    <app-button variant="danger" (clicked)="restoreEditedFromOriginal()">Restaurar original</app-button>
+  </div>
+</app-modal>
+<app-modal [open]="leaveOpen()" title="Cambios pendientes" (closed)="finishLeave(false)">
+  <p>¿Querés guardar las correcciones antes de salir?</p>
+  @if (saveStatus() === 'error') { <p role="alert">El guardado falló. Podés reintentarlo.</p> }
+  <div modal-footer class="flex flex-wrap gap-2">
+    <app-button variant="ghost" (clicked)="finishLeave(false)">Seguir editando</app-button>
+    <app-button variant="secondary" [disabled]="saveStatus() === 'saving'" (clicked)="finishLeave(true)">Salir sin guardar</app-button>
+    <app-button [loading]="saveStatus() === 'saving'" (clicked)="saveAndLeave()">Guardar y salir</app-button>
   </div>
 </app-modal>

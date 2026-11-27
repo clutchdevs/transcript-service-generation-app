@@ -183,6 +183,50 @@ describe('TranscriptionDetail', () => {
     expect(component).toBeTruthy();
   });
 
+  it('reads the corrected version first and lets the reader compare the original', async () => {
+    currentJob = { ...mockJob, editedTranscript: { results: [
+      { ...mockJob.metadata.results[0], alternatives: [{ content: 'Corregido', confidence: 1, speaker: 'S1', language: 'es' }] }
+    ] } };
+    const reader = TestBed.createComponent(TranscriptionDetail);
+    reader.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    reader.detectChanges();
+    expect(reader.componentInstance.transcriptMode()).toBe('corrected');
+    const element: HTMLElement = reader.nativeElement;
+    expect(element.querySelector('.passage-text')?.textContent?.trim()).toBe('Corregido');
+    Array.from(element.querySelectorAll('button')).find(b => b.textContent?.includes('Ver original'))!.click();
+    reader.detectChanges();
+    expect(reader.componentInstance.activeTranscript()).toBe('Texto inicial.');
+    expect(transcriptionsMock.saveEditedTranscript).not.toHaveBeenCalled();
+  });
+
+  it('seeks to the last requested timestamp when the media becomes ready', async () => {
+    const first = component.listenAt(1);
+    await component.listenAt(5);
+    await first;
+    const audio = { currentTime: 0, duration: 10, play: jest.fn().mockResolvedValue(undefined) };
+    component.mediaReady(audio as unknown as HTMLMediaElement);
+    expect(transcriptionsMock.getJobMediaUrl).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(5);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an unconfirmed word on screen when the user cancels navigation', async () => {
+    component.setTranscriptMode('edited');
+    component.startTokenEdit(0);
+    component.editingTokenValue.set('Entrevista');
+    const navigation = component.canLeave();
+    expect(component.leaveOpen()).toBe(true);
+    component.finishLeave(false);
+    expect(await navigation).toBe(false);
+    expect(component.editingTokenValue()).toBe('Entrevista');
+    const nextNavigation = component.canLeave();
+    await component.saveAndLeave();
+    expect(await nextNavigation).toBe(true);
+    expect(component.editedTranscript()).toBe('Entrevista inicial.');
+  });
+
   it('should open edit title modal and update title on server', async () => {
     const editButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
       .find((btn: HTMLButtonElement) => btn.textContent?.includes('Editar título')) as HTMLButtonElement;
@@ -211,7 +255,7 @@ describe('TranscriptionDetail', () => {
 
   it('should switch to editable mode and save edited transcript results', async () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editable') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -276,7 +320,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable manual save when there are no changes', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editable') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -366,7 +410,7 @@ describe('TranscriptionDetail', () => {
 
     try {
       const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editable') as HTMLButtonElement;
+        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
 
       editableButton.click();
       fixture.detectChanges();
@@ -411,7 +455,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable save button again after restoring original content', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editable') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -425,6 +469,10 @@ describe('TranscriptionDetail', () => {
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Guardar cambios') as HTMLButtonElement;
     expect(saveButtonBeforeRestore.disabled).toBe(false);
 
+    const restoreAction = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Restaurar toda la transcripción') as HTMLButtonElement;
+    restoreAction.click();
+    fixture.detectChanges();
     const restoreButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Restaurar original') as HTMLButtonElement;
     restoreButton.click();

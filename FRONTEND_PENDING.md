@@ -20,7 +20,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 ## Roadmap split
 
 ### Se puede hacer sin backend
-- `FE-MD-001`: rediseñar y validar en navegador la reproducción ya implementada en el frontend.
+- `FE-MD-001`: probar el detalle en un teléfono físico y rediseñar la vista previa del listado.
 - `FE-RT-003`: completar panel/config local del mock de Speechmatics Realtime segun config permitida por docs/backend.
 - `FE-NT-002`: revisar edge cases restantes de payload invalido y errores de provider.
 - `FE-NT-003`: presets locales.
@@ -371,7 +371,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 ### FE-MD-001 - Media playback in list/detail and word highlight
 - Priority: `P0`
 - Estimate: `M`
-- Status: `Implementado / rediseño y validación pendientes`
+- Estado al 27 de noviembre de 2026: detalle móvil implementado y revisado en Chrome con una entrevista simulada. Pendientes: teclado real, archivos de usuarios y reproductor compacto del listado.
 - Backend dependency: `BE-107 delivered`
 - Why:
   - FE solo recibe `filePath?: string`, que no debe asumirse publico ni reproducible.
