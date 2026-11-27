@@ -655,12 +655,12 @@ El contrato y los límites siguientes son referencias para la integración. En l
   - sincronizar `batchDefaults`, `editorDefaults`, `realtimeDefaults` multi-device
 
 ### BE-602 - Editable profile
-- Priority: `P3`
-- Status: `Backlog`
-- Current state:
-  - Profile solo muestra nombre/email desde `/api/user/profile`.
-- Endpoint opcional futuro:
-  - `PATCH /api/user/profile`
+
+**Revisión del frontend · 27 de noviembre de 2026.** En el código del backend existen `GET /api/user/profile` y `PUT /api/user/profile`, ambos autenticados. La vista actual solo consulta el perfil. Falta integrar el PUT y validarlo con una cuenta de prueba en el despliegue.
+
+- El PUT acepta cambios parciales de nombre, apellido y correo. Un correo ya utilizado por otra cuenta devuelve `400`.
+- Tanto GET como PUT devuelven `id`, `firstName`, `lastName` y `email`. La validación también admite `phoneNumber`, pero la respuesta omite ese dato: queda fuera del formulario propuesto.
+- Configuración sigue usando preferencias locales. No se encontró una ruta montada de `/api/user/settings`; BE-601 corresponde a una futura sincronización.
 
 ---
 

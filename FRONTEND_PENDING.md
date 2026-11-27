@@ -24,9 +24,19 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 1. **Duración de archivos (FE-MD-002).** Resolver la presentación de duraciones desconocidas en el listado y el detalle.
 2. **Prueba móvil con archivos reales (FE-MD-001).** La posición del reproductor recibió el visto bueno. Falta corregir dos palabras con el teclado abierto, guardar y reabrir; probar también un video y un trabajo cuyo original ya no esté disponible.
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
-4. **Nueva transcripción y Ajustes.** Revisar errores de carga y del proveedor, unificar selectores y probar que las preferencias llegan al formulario.
+4. **Menú de cuenta, Mi perfil y Configuración.** Seguir los tres pendientes de cuenta descritos abajo. En Nueva transcripción, revisar errores de carga y del proveedor y comprobar que se aplican las preferencias.
 5. **Editor (FE-ED-003).** Priorizar con la prueba móvil las mejoras para corregir varias palabras, insertar una palabra y consultar su confianza.
 6. **Micrófono (FE-RT-004).** Acordar con César el contrato de sesión antes de integrar captura, resultados parciales y finales, cierre y recuperación.
+
+### Cuenta · revisión del frontend del 27 de noviembre de 2026
+
+| Orden | Pendiente | Comprobación para cerrarlo |
+|---|---|---|
+| 1 | **Menú de perfil del header en escritorio.** En Chrome a 1440 px medimos 0 px entre el avatar y el bloque de texto. El selector de teclado encuentra seis elementos para tres acciones y el foco inicial cae en el contenedor `app-button`. | Separar avatar, identidad y flecha. Probar nombre y correo largos con el menú abierto y cerrado. El botón enfocable debe comunicar su estado expandido. Con flechas y Enter se debe poder activar cada acción una sola vez; Escape debe cerrar y devolver el foco al botón. Comprobar también el acceso desde el avatar en móvil. |
+| 2 | **Mi perfil.** Actualmente muestra nombre y correo de la sesión. Diseñar consulta y edición de nombre, apellido y correo usando el GET y PUT autenticados de `/api/user/profile`. | Mostrar carga y error; permitir cancelar; conservar los valores escritos si el correo está en uso. Al guardar, actualizar perfil, nombre e iniciales del header sin recargar. Reabrir el perfil y verificar la persistencia. |
+| 3 | **Configuración.** Agrupar preferencias de archivos y editor, aclarar que se guardan en este navegador y señalar que el micrófono está en preparación. Reutilizar FE-UI-001/002 y FE-QA-001. | Asociar etiquetas y controles, sustituir «Debounce autosave» por una descripción legible y distinguir guardar de restablecer. Verificar con teclado y en móvil que las preferencias guardadas se aplican al crear un trabajo y al reabrir el editor. |
+
+La revisión del código backend confirmó la ruta de edición de perfil. La prueba autenticada del PUT en el despliegue queda pendiente. Para preferencias entre dispositivos sigue abierto BE-601.
 
 ### Se puede hacer sin backend
 - `FE-MD-001`: probar en un teléfono físico la reproducción de audio y video, el paso del listado al detalle y el teclado durante la corrección.
