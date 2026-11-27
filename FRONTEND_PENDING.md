@@ -36,7 +36,9 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 | 2 | **Mi perfil.** Actualmente muestra nombre y correo de la sesión. Diseñar consulta y edición de nombre, apellido y correo usando el GET y PUT autenticados de `/api/user/profile`. | Mostrar carga y error; permitir cancelar; conservar los valores escritos si el correo está en uso. Al guardar, actualizar perfil, nombre e iniciales del header sin recargar. Reabrir el perfil y verificar la persistencia. |
 | 3 | **Configuración.** Agrupar preferencias de archivos y editor, aclarar que se guardan en este navegador y señalar que el micrófono está en preparación. Reutilizar FE-UI-001/002 y FE-QA-001. | Asociar etiquetas y controles, sustituir «Debounce autosave» por una descripción legible y distinguir guardar de restablecer. Verificar con teclado y en móvil que las preferencias guardadas se aplican al crear un trabajo y al reabrir el editor. |
 
-La revisión del código backend confirmó la ruta de edición de perfil. La prueba autenticada del PUT en el despliegue queda pendiente. Para preferencias entre dispositivos sigue abierto BE-601.
+La revisión del código backend confirmó la ruta de edición de perfil. La prueba autenticada del PUT en el despliegue queda pendiente.
+
+**Configuración por cuenta (BE-601) · planificada el 27 de noviembre de 2026.** La mejora visual puede empezar ahora. Antes de cerrar el rediseño, integrar la lectura y el guardado de preferencias de archivos y editor para el usuario autenticado. Si ya hay ajustes guardados en el servidor, usarlos. Ofrecer importar los ajustes locales antiguos solo cuando la cuenta aún no tenga configuración propia, con confirmación explícita. Validar la sincronización escritorio–móvil y el aislamiento entre dos cuentas en el mismo navegador. [Contrato propuesto para revisión de César](https://github.com/cedaesca/transcriptor/blob/44e63fe/docs/BACKEND_PENDING.md#be-601---user-settings-sync)
 
 ### Se puede hacer sin backend
 - `FE-MD-001`: probar en un teléfono físico la reproducción de audio y video, el paso del listado al detalle y el teclado durante la corrección.

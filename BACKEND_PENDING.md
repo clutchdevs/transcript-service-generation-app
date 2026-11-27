@@ -16,7 +16,7 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 - Transcript editado persistente ya fue entregado como JSONB en `editedTranscript`. Decision actual: guardar estructura Speechmatics `results[]`, no texto plano, sin historial/version wrapper por ahora.
 - FE ya implemento editor tokenizado persistente sobre `results[]`. Backend ya documento `media-url` para reproducir audio/video original en listado y detalle, y sincronizar highlight por palabra en detalle.
 - Roles/admin aun no existen en contrato FE. Un rol admin aporta valor si el producto necesita operacion/soporte/auditoria multiusuario; no es imprescindible para el flujo self-service basico.
-- Profile y Settings actuales no necesitan backend nuevo ahora. Profile ya consume `/api/user/profile`; Settings son preferencias locales por ahora.
+- La vista actual de perfil usa el backend existente. BE-601 está planificado para sincronizar Configuración. Profile ya consume `/api/user/profile`; Settings son preferencias locales por ahora.
 
 ## Speechmatics Docs Relevantes
 
@@ -641,18 +641,15 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 ---
 
-## EPIC G: Optional User/Profile/Settings Backend
+## EPIC G: User/Profile/Settings Backend
 
 ### BE-601 - User settings sync
-- Priority: `P3`
-- Status: `Backlog`
-- Current state:
-  - Settings viven en localStorage y no bloquean producto.
-- Endpoint opcional futuro:
-  - `GET /api/user/settings`
-  - `PATCH /api/user/settings`
-- Scope opcional:
-  - sincronizar `batchDefaults`, `editorDefaults`, `realtimeDefaults` multi-device
+
+**Planificado · 27 de noviembre de 2026.** Persistir por cuenta las preferencias de creación de trabajos (`batchDefaults`) y del editor (`editorDefaults`). Implementar la sincronización antes de cerrar el rediseño de Configuración. Las preferencias del micrófono quedan para cuando se acuerde el contrato de transcripción en vivo.
+
+- **Contrato propuesto para César.** GET `/api/user/settings` devuelve las preferencias efectivas del usuario autenticado y permite distinguir los valores iniciales de una configuración ya guardada. PATCH sobre la misma ruta valida y persiste los cambios parciales, conservando las demás preferencias. La identidad procede de la sesión.
+- **Primera apertura.** Si la cuenta ya guardó preferencias, prevalecen las del servidor. Si solo existen valores antiguos en la clave compartida de localStorage, ofrecer importarlos con confirmación del usuario.
+- **Aceptación.** Desactivar el autoguardado en escritorio y comprobar que sigue desactivado al abrir el editor en el móvil con la misma cuenta. Cambiar de cuenta en el mismo navegador y verificar que la segunda conserva sus propios ajustes.
 
 ### BE-602 - Editable profile
 
@@ -660,7 +657,7 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 - El PUT acepta cambios parciales de nombre, apellido y correo. Un correo ya utilizado por otra cuenta devuelve `400`.
 - Tanto GET como PUT devuelven `id`, `firstName`, `lastName` y `email`. La validación también admite `phoneNumber`, pero la respuesta omite ese dato: queda fuera del formulario propuesto.
-- Configuración sigue usando preferencias locales. No se encontró una ruta montada de `/api/user/settings`; BE-601 corresponde a una futura sincronización.
+- Configuración sigue usando preferencias locales. No se encontró una ruta montada de `/api/user/settings`; BE-601 está planificado para incorporar la sincronización por cuenta.
 
 ---
 
