@@ -1,127 +1,75 @@
-<!-- Transcriptions Table -->
-<div class="bg-white shadow overflow-hidden sm:rounded-md">
-  <div class="overflow-x-auto">
-    <table class="min-w-full divide-y divide-gray-200">
-      <thead class="bg-gray-50">
-        <tr>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-            Archivo
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-            Fecha
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-            Estado
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">
-            Idioma
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">
-            Tamaño
-          </th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-            Acciones
-          </th>
+<div class="job-list rounded-lg bg-white shadow">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Archivo</th>
+        <th scope="col" class="desktop">Fecha</th>
+        <th scope="col" class="desktop">Estado</th>
+        <th scope="col" class="wide">Idioma</th>
+        <th scope="col" class="wide">Tamaño</th>
+        <th scope="col"><span class="sr-only">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (job of jobs; track job.id) {
+        @let active = selected()?.id === job.id;
+        @let title = job.title || job.originalFilename;
+        <tr [class.active]="active">
+          <td>
+            <div class="file-cell">
+              @if (job.statusId === 3 && !isMediaUnavailable(job.id)) {
+                <app-button size="md" variant="ghost" [iconOnly]="true"
+                  [icon]="active && playing() ? 'M8 5v14m8-14v14' : 'M8 5l11 7-11 7z'"
+                  [ariaLabel]="(active && playing() ? 'Pausar ' : 'Reproducir ') + title"
+                  [loading]="loadingMediaJobId() === job.id"
+                  (clicked)="playJobMedia(job)" />
+              } @else {
+                <span class="file-icon" aria-hidden="true">♪</span>
+              }
+              <div class="min-w-0">
+                <button type="button" class="file-title" (click)="onViewJob(job)">{{ title }}</button>
+                <div class="file-meta">{{ formatDuration(job.durationSeconds) }}
+                  <span class="mobile-status"> · {{ getStatusName(job.statusId) }}</span>
+                  @if (isMediaUnavailable(job.id)) { <span> · Archivo no disponible</span> }
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="desktop">{{ job.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+          <td class="desktop"><span class="status" [attr.data-status]="job.statusId">{{ getStatusName(job.statusId) }}</span></td>
+          <td class="wide">{{ getLanguageName(job.language) }}</td>
+          <td class="wide">{{ formatFileSize(job.fileSize) }}</td>
+          <td class="actions">
+            <details #menu>
+              <summary [attr.aria-label]="'Opciones de ' + title">•••</summary>
+              <div class="action-menu">
+                <app-button variant="ghost" size="sm" (clicked)="menu.open = false; onDeleteJob(job)">Eliminar</app-button>
+              </div>
+            </details>
+          </td>
         </tr>
-      </thead>
-      <tbody class="bg-white divide-y divide-gray-200">
-        @for (job of jobs; track job.id) {
-          <tr class="hover:bg-gray-50">
-            <td class="px-6 py-4 whitespace-nowrap">
-              <div class="flex items-center">
-                <div class="flex-shrink-0 h-10 w-10">
-                  <div class="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center">
-                    <svg class="h-5 w-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13" />
-                    </svg>
-                  </div>
-                </div>
-                <div class="ml-4">
-                  <div class="text-sm font-medium text-gray-900">{{ job.title }}</div>
-                  <div class="text-sm text-gray-500">{{ formatDuration(job.durationSeconds) }}</div>
-                  @if (activeMedia()?.jobId === job.id) {
-                    <div class="mt-2 max-w-xs">
-                      @if (activeMedia()?.mediaType === 'video') {
-                        <video
-                          controls
-                          class="max-h-28 w-full rounded border border-gray-200 bg-black"
-                          (error)="onMediaElementError(job)"
-                        >
-                          <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
-                        </video>
-                      } @else {
-                        <audio
-                          controls
-                          class="w-full"
-                          (error)="onMediaElementError(job)"
-                        >
-                          <source [src]="activeMedia()?.mediaUrl" [type]="activeMedia()?.mimeType" />
-                        </audio>
-                      }
-                    </div>
-                  } @else if (isMediaUnavailable(job.id)) {
-                    <div class="mt-1 text-xs text-gray-500">Media no disponible.</div>
-                  }
-                </div>
-              </div>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 hidden md:table-cell">
-              {{ job.createdAt | date : 'dd/MM/yyyy HH:mm' }}
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap">
-              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                    [class.bg-yellow-100]="job.statusId === 2"
-                    [class.text-yellow-800]="job.statusId === 2"
-                    [class.bg-green-100]="job.statusId === 3"
-                    [class.text-green-800]="job.statusId === 3"
-                    [class.bg-red-100]="job.statusId === 4"
-                    [class.text-red-800]="job.statusId === 4"
-                    [class.bg-gray-100]="job.statusId === 5"
-                    [class.text-gray-800]="job.statusId === 5">
-                {{ getStatusName(job.statusId) }}
-              </span>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 hidden lg:table-cell">
-              {{ getLanguageName(job.language) }}
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 hidden lg:table-cell">
-              {{ formatFileSize(job.fileSize) }}
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-              <div class="flex space-x-2">
-                <app-button
-                  variant="ghost"
-                  size="sm"
-                  customClasses="!text-blue-600 hover:!text-blue-900"
-                  (clicked)="onViewJob(job)"
-                >
-                  Ver
-                </app-button>
-                @if (job.statusId === 3) {
-                  <app-button
-                    variant="ghost"
-                    size="sm"
-                    customClasses="!text-green-700 hover:!text-green-900"
-                    [loading]="loadingMediaJobId() === job.id"
-                    (clicked)="playJobMedia(job)"
-                  >
-                    Reproducir
-                  </app-button>
-                }
-                <app-button
-                  variant="ghost"
-                  size="sm"
-                  customClasses="!text-red-600 hover:!text-red-900"
-                  (clicked)="onDeleteJob(job)"
-                >
-                  Eliminar
-                </app-button>
-              </div>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
+      }
+    </tbody>
+  </table>
 </div>
 
+@if (selected(); as job) {
+  <section class="preview" aria-label="Vista previa del archivo">
+    <div class="preview-head">
+      <button type="button" class="file-title" (click)="onViewJob(job)">{{ job.title || job.originalFilename }}</button>
+      <app-button variant="ghost" size="sm" ariaLabel="Cerrar vista previa" [iconOnly]="true"
+        icon="M6 6l12 12M18 6L6 18" (clicked)="closePreview()" />
+    </div>
+    @if (activeMedia(); as media) {
+      @if (media.mediaType === 'video') {
+        <video #player controls playsinline [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
+          (error)="onMediaElementError(job, player)"></video>
+      } @else {
+        <audio #player controls [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
+          (error)="onMediaElementError(job, player)"></audio>
+      }
+    } @else { <span role="status">Cargando archivo…</span> }
+  </section>
+}

@@ -3,7 +3,7 @@ import { Component, inject, signal, computed, OnInit, effect } from '@angular/co
 import { Button } from '../../../../shared/components/ui/button/button';
 import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { TranscriptionsFilters } from './components/transcriptions-filters/transcriptions-filters';
-import { TranscriptionsTable } from './components/transcriptions-table/transcriptions-table';
+import { OpenTranscription, TranscriptionsTable } from './components/transcriptions-table/transcriptions-table';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
 import { TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { Auth } from '../../../../core/services/auth/auth';
@@ -164,7 +164,8 @@ export class Transcriptions implements OnInit {
       this.hasLoadedInitialData = true; // Marcar que ya se cargaron los datos iniciales
     } catch (error) {
       console.error('Error loading jobs:', error);
-      this.error.set('Error al cargar las transcripciones');
+      if (this.jobs().length) this.toast.error('No se pudo actualizar el listado.');
+      else this.error.set('Error al cargar las transcripciones');
     } finally {
       this.isLoading.set(false);
     }
@@ -186,9 +187,10 @@ export class Transcriptions implements OnInit {
     this.navigation.navigate(ROUTES.DASHBOARD.ROOT + '/new');
   }
 
-  viewJob(job: TranscriptionJob): void {
+  viewJob({ job, preview }: OpenTranscription): void {
     this.router.navigate(['/dashboard/transcriptions', job.id], {
-      state: { job }
+      state: { job },
+      info: preview,
     });
   }
 
@@ -225,7 +227,6 @@ export class Transcriptions implements OnInit {
   }
 
   refreshJobs(): void {
-    this.hasLoadedInitialData = false;
     this.loadJobs();
   }
 

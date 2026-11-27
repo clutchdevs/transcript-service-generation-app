@@ -175,3 +175,9 @@ export interface TranscriptResponse {
   };
 }
 
+export interface PreviewPosition {
+  jobId: string;
+  seconds: number;
+  playing: boolean;
+  rate: number;
+}

@@ -1,13 +1,13 @@
 import { Component, inject, signal, computed, effect, untracked, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { Button } from '../../../../shared/components/ui/button/button';
 import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { ToastService } from '../../../../core/services/toast/toast';
 import { AppSettingsService } from '../../../../core/services/app-settings/app-settings';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
-import { MediaUrlResponse, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
+import { MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { TranscriptResponse, TranscriptTranslationSegment, TranscriptFeatureError, TranscriptResult } from '../../../../core/services/transcriptions/transcriptions.types';
 import { NavigationService } from '../../../../core/services/navigation/navigation';
 import { TranscriptionEventsCoordinatorService } from '../../../../core/services/transcription-events/transcription-events-coordinator';
@@ -49,6 +49,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private view = inject(ChangeDetectorRef);
   private host: ElementRef<HTMLElement> = inject(ElementRef);
   private pendingSeek: number | null = null;
+  private incomingPreview = inject(Router).currentNavigation()?.extras.info as PreviewPosition | undefined;
   private resumeOnReady = false;
   private leaveDecision?: (leave: boolean) => void;
   readonly leaveOpen = signal(false);
@@ -257,7 +258,16 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       .subscribe(async params => {
         const jobId = params['id'];
         if (jobId) {
+          const preview = this.incomingPreview;
+          this.incomingPreview = undefined;
           await this.loadJob(jobId);
+          if (preview && preview.jobId === jobId && this.job()?.id === jobId && this.isCompleted()) {
+            this.pendingSeek = preview.seconds;
+            this.playbackTime.set(preview.seconds);
+            this.resumeOnReady = preview.playing;
+            this.speed.set(preview.rate);
+            await this.loadMediaForPlayback();
+          }
         } else {
           this.error.set('ID de transcripción no válido');
         }

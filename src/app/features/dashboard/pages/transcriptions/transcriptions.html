@@ -4,7 +4,7 @@
     <div>
       <h2 class="text-2xl font-bold text-gray-900">Mis transcripciones</h2>
       <p class="text-gray-600">
-        Gestiona y revisa todas tus transcripciones de audio
+        Gestiona y revisa tus transcripciones de audio y video
       </p>
     </div>
     <div class="w-full sm:w-auto">
@@ -35,7 +35,7 @@
 ></app-transcriptions-filters>
 
 <!-- Loading / Error / Empty States -->
-@if (isLoading()) {
+@if (isLoading() && !jobs().length) {
 <div class="bg-white shadow sm:rounded-md p-6 text-center">
   <div class="flex items-center justify-center">
     <div
