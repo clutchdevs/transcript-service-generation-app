@@ -1,3 +1,24 @@
+@if (selected(); as job) {
+  <section class="preview" aria-label="Vista previa del archivo">
+    <div class="preview-head">
+      <button type="button" class="file-title" (click)="onViewJob(job)">{{ job.title || job.originalFilename }}</button>
+      <app-button variant="ghost" size="sm" ariaLabel="Cerrar vista previa" [iconOnly]="true"
+        icon="M6 6l12 12M18 6L6 18" (clicked)="closePreview()" />
+    </div>
+    @if (activeMedia(); as media) {
+      @if (media.mediaType === 'video') {
+        <video #player controls playsinline [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
+          (error)="onMediaElementError(job, player)"></video>
+      } @else {
+        <audio #player controls [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
+          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
+          (error)="onMediaElementError(job, player)"></audio>
+      }
+    } @else { <span role="status">Cargando archivo…</span> }
+  </section>
+}
+
 <div class="job-list rounded-lg bg-white shadow">
   <table>
     <thead>
@@ -52,24 +73,3 @@
     </tbody>
   </table>
 </div>
-
-@if (selected(); as job) {
-  <section class="preview" aria-label="Vista previa del archivo">
-    <div class="preview-head">
-      <button type="button" class="file-title" (click)="onViewJob(job)">{{ job.title || job.originalFilename }}</button>
-      <app-button variant="ghost" size="sm" ariaLabel="Cerrar vista previa" [iconOnly]="true"
-        icon="M6 6l12 12M18 6L6 18" (clicked)="closePreview()" />
-    </div>
-    @if (activeMedia(); as media) {
-      @if (media.mediaType === 'video') {
-        <video #player controls playsinline [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
-          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
-          (error)="onMediaElementError(job, player)"></video>
-      } @else {
-        <audio #player controls [src]="media.mediaUrl" (loadedmetadata)="onReady(player)"
-          (play)="playing.set(true)" (pause)="playing.set(false)" (ended)="playing.set(false)"
-          (error)="onMediaElementError(job, player)"></audio>
-      }
-    } @else { <span role="status">Cargando archivo…</span> }
-  </section>
-}
