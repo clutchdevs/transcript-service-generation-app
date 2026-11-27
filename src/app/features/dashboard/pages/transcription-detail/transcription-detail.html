@@ -41,12 +41,46 @@
 
     <!-- Title -->
     <div class="mb-6">
-      <h2 class="text-2xl font-bold text-gray-900">{{ currentJob.title }}</h2>
+      <h2 class="break-words text-2xl font-bold text-gray-900">{{ currentJob.title }}</h2>
+      <p class="mt-1 text-sm text-gray-600">{{ getLanguageName(currentJob.language) }} · {{ formatDuration(currentJob) }}</p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main Content -->
       <div class="lg:col-span-2 space-y-6">
+        @if (isCompleted()) {
+          <section class="transport" aria-label="Reproductor del archivo original">
+            @if (isMediaUnavailable()) {
+              <p role="status">El archivo original ya no está disponible.</p>
+            } @else {
+              @if (activeMedia(); as media) {
+                @if (media.mediaType === 'video') {
+                  <video #detailMedia playsinline [hidden]="videoFolded()" [src]="media.mediaUrl"
+                    (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
+                    (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></video>
+                } @else {
+                  <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)"
+                    (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></audio>
+                }
+              }
+              <div class="transport-controls">
+                <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : 'Reproducir' }}</app-button>
+                <app-button variant="ghost" size="sm" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
+                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ formatDuration(currentJob) }}</span>
+                <select aria-label="Velocidad de reproducción" [value]="speed()" (change)="setSpeed($any($event.target).value)">
+                  @for (rate of [0.75, 1, 1.25, 1.5, 2]; track rate) { <option [value]="rate" [selected]="rate === speed()">{{ rate }}×</option> }
+                </select>
+                @if (activeMedia()?.mediaType === 'video') {
+                  <app-button variant="ghost" size="sm" (clicked)="videoFolded.set(!videoFolded())">{{ videoFolded() ? 'Mostrar video' : 'Plegar video' }}</app-button>
+                }
+                @if (activePlaybackTokenIndex() != null && activePlaybackTokenIndex()! >= 0) {
+                  <app-button variant="ghost" size="sm" (clicked)="returnToAudio()">Volver al audio</app-button>
+                }
+              </div>
+              <input type="range" aria-label="Posición de reproducción" [max]="duration()" step="0.1" [disabled]="!duration()" [value]="playbackTime()" (input)="scrub($any($event.target).valueAsNumber)" />
+            }
+          </section>
+        }
         <div class="reader bg-white shadow rounded-lg">
           @if (hasTranscript()) {
             <header class="reader-head">
@@ -54,7 +88,7 @@
               <div class="flex flex-wrap items-center gap-2">
                 @if (editedTranscriptResults().length) {
                   <app-button size="sm" (clicked)="setTranscriptMode(transcriptMode() === 'edited' ? 'corrected' : 'edited')">
-                    {{ transcriptMode() === 'edited' ? 'Terminar corrección' : 'Corregir' }}
+                    {{ transcriptMode() === 'edited' ? 'Volver a lectura' : 'Editar transcripción' }}
                   </app-button>
                 }
                 @if (hasCorrections()) {
@@ -62,19 +96,12 @@
                     {{ transcriptMode() === 'original' ? 'Ver corregida' : 'Ver original' }}
                   </app-button>
                 }
-                <details class="reader-options">
-                  <summary>Opciones</summary>
-                  <div class="options-panel">
-                    <app-button variant="ghost" size="sm" (clicked)="copyTranscript()">Copiar texto visible</app-button>
-                    <app-button variant="ghost" size="sm" (clicked)="downloadTranscript()">Descargar texto visible</app-button>
-                    @if (transcriptMode() === 'edited') {
-                      <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
-                      <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
-                    }
-                  </div>
-                </details>
+
               </div>
             </header>
+            @if (transcriptMode() === 'edited') {
+              <p class="editor-hint">Seleccioná una palabra para cambiarla, eliminarla o agregar otra después.</p>
+            }
             @if (transcriptMode() === 'edited' || hasUnsavedChanges() || saveStatus() === 'error') {
               <div class="save-line">
                 <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
@@ -105,12 +132,12 @@
                 @if (idx !== null && idx >= paragraph.words[0].index && idx <= paragraph.words[paragraph.words.length - 1].index) {
                   <div class="correction">
                     @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                      <label>Corregir palabra
+                      <label>Editar palabra
                         <input class="word-input" type="text" [value]="editingTokenValue()" (input)="onTokenEditInput($event)"
                           (keydown.enter)="finishWord(true)" (keydown.escape)="finishWord(false)" />
                       </label>
                       <div class="flex flex-wrap gap-1">
-                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">Confirmar</app-button>
+                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">Aplicar cambio</app-button>
                         <app-button size="sm" variant="ghost" (clicked)="finishWord(false)">Cancelar</app-button>
                       </div>
                     }
@@ -119,7 +146,7 @@
                       <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
                       <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
                       @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                        <app-button variant="ghost" size="sm" (clicked)="commitTokenEdit(); insertTokenAfter(idx); startTokenEdit(idx + 1)">Insertar después</app-button>
+                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx)">Agregar palabra después</app-button>
                         <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
                       }
                       @if (editedTranscriptResults()[idx].edit) {
@@ -130,6 +157,14 @@
                 }
               </section>
             } @empty { <p class="passage-text whitespace-pre-wrap">{{ activeTranscript() }}</p> }
+            <footer class="reader-tools">
+              <app-button variant="ghost" size="sm" (clicked)="copyTranscript()">Copiar texto</app-button>
+              <app-button variant="ghost" size="sm" (clicked)="downloadTranscript()">Descargar texto</app-button>
+              @if (transcriptMode() === 'edited' && hasCorrections()) {
+                <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
+                <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
+              }
+            </footer>
           } @else if (isPending()) {
             <div class="text-center py-8 text-gray-500">
               <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -165,39 +200,6 @@
           }
         </div>
 
-        @if (isCompleted()) {
-          <section class="transport" aria-label="Reproductor del archivo original" [class.typing]="editingTokenIndex() !== null">
-            @if (isMediaUnavailable()) {
-              <p role="status">El archivo original ya no está disponible.</p>
-            } @else {
-              @if (activeMedia(); as media) {
-                @if (media.mediaType === 'video') {
-                  <video #detailMedia playsinline [hidden]="videoFolded()" [src]="media.mediaUrl"
-                    (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)" (play)="playing.set(true)" (pause)="playing.set(false)"
-                    (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></video>
-                } @else {
-                  <audio #detailMedia [src]="media.mediaUrl" (loadedmetadata)="mediaReady(detailMedia)" (durationchange)="updateDuration(detailMedia)"
-                    (play)="playing.set(true)" (pause)="playing.set(false)" (timeupdate)="onMediaTimeUpdate($event)" (error)="onMediaElementError()"></audio>
-                }
-              }
-              <div class="transport-controls">
-                <app-button size="sm" [loading]="isLoadingMedia()" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : 'Reproducir' }}</app-button>
-                <app-button variant="ghost" size="sm" [disabled]="!duration()" (clicked)="scrub(playbackTime() - 5)">−5 s</app-button>
-                <span class="tabular-nums">{{ clock(playbackTime()) }} / {{ formatDuration(currentJob) }}</span>
-                <select aria-label="Velocidad de reproducción" [value]="speed()" (change)="setSpeed($any($event.target).value)">
-                  @for (rate of [0.75, 1, 1.25, 1.5, 2]; track rate) { <option [value]="rate" [selected]="rate === speed()">{{ rate }}×</option> }
-                </select>
-                @if (activeMedia()?.mediaType === 'video') {
-                  <app-button variant="ghost" size="sm" (clicked)="videoFolded.set(!videoFolded())">{{ videoFolded() ? 'Mostrar video' : 'Plegar video' }}</app-button>
-                }
-                @if (activePlaybackTokenIndex() != null && activePlaybackTokenIndex()! >= 0) {
-                  <app-button variant="ghost" size="sm" (clicked)="returnToAudio()">Volver al audio</app-button>
-                }
-              </div>
-              <input type="range" aria-label="Posición de reproducción" [max]="duration()" step="0.1" [disabled]="!duration()" [value]="playbackTime()" (input)="scrub($any($event.target).valueAsNumber)" />
-            }
-          </section>
-        }
         @if (hasSummary() || summarizationErrors().length > 0) {
           <div class="bg-white shadow rounded-lg p-6 space-y-3">
             <h3 class="text-lg font-semibold text-gray-900">Resumen</h3>
@@ -426,6 +428,17 @@
     <app-button variant="primary" (clicked)="onConfirmEditTitle()">Guardar</app-button>
   </div>
 </app-modal>
+@if (insertionIndex() !== null) {
+  <app-modal [open]="true" title="Agregar palabra" (closed)="insertionIndex.set(null)">
+    <label class="block text-sm font-medium">Nueva palabra después de «{{ insertionAnchor() }}»
+      <input #newWord class="word-input" type="text" (input)="insertionText.set(newWord.value)" (keydown.enter)="confirmInsertion()" />
+    </label>
+    <div modal-footer class="flex gap-2">
+      <app-button variant="ghost" (clicked)="insertionIndex.set(null)">Cancelar</app-button>
+      <app-button [disabled]="!insertionText().trim()" (clicked)="confirmInsertion()">Agregar palabra</app-button>
+    </div>
+  </app-modal>
+}
 <app-modal [open]="restoreOpen()" title="Restaurar toda la transcripción" (closed)="restoreOpen.set(false)">
   <p>Se reemplazarán todas las correcciones de este trabajo por el texto original.</p>
   <div modal-footer class="flex flex-wrap gap-2">

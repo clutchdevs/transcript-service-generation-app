@@ -257,7 +257,7 @@ describe('TranscriptionDetail', () => {
 
   it('should switch to editable mode and save edited transcript results', async () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -286,6 +286,17 @@ describe('TranscriptionDetail', () => {
     });
     expect(component.editedTranscript()).toBe('Texto editado.');
     expect(component.saveStatus()).toBe('saved');
+  });
+
+  it('adds the entered word only when insertion is confirmed', () => {
+    component.setTranscriptMode('edited');
+    component.startTokenEdit(0);
+    component.openInsertion(0);
+    component.insertionText.set('nuevo');
+    expect(component.editedTranscript()).toBe('Texto inicial.');
+    component.confirmInsertion();
+    expect(component.editedTranscript()).toBe('Texto nuevo inicial.');
+    expect(component.editedTranscriptResults()[1].edit?.status).toBe('inserted');
   });
 
   it('should hydrate backend edited transcript when available', async () => {
@@ -322,7 +333,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable manual save when there are no changes', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -412,7 +423,7 @@ describe('TranscriptionDetail', () => {
 
     try {
       const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
+        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
 
       editableButton.click();
       fixture.detectChanges();
@@ -457,7 +468,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable save button again after restoring original content', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Corregir') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();

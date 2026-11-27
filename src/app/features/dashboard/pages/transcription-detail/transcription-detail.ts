@@ -424,8 +424,25 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>(`[data-word="${this.focusWord()}"]`)?.focus({ preventScroll: true });
   }
 
-  insertTokenAfter(index: number): void {
-    this.setEditedTranscriptResults(insertResultAfter(this.editedTranscriptResults(), index, 'nueva'));
+  readonly insertionIndex = signal<number | null>(null);
+  readonly insertionText = signal('');
+  readonly insertionAnchor = computed(() => {
+    const index = this.insertionIndex();
+    return index === null ? '' : getResultContent(this.editedTranscriptResults()[index]);
+  });
+
+  openInsertion(index: number): void {
+    this.commitTokenEdit();
+    this.insertionText.set('');
+    this.insertionIndex.set(index);
+  }
+
+  confirmInsertion(): void {
+    const index = this.insertionIndex();
+    const content = this.insertionText().trim();
+    if (index === null || !content) return;
+    this.insertionIndex.set(null);
+    this.setEditedTranscriptResults(insertResultAfter(this.editedTranscriptResults(), index, content));
     this.markEditedTranscriptDirty();
   }
 
@@ -823,6 +840,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.focusWord.set(0);
     this.transcriptMode.set('original');
     this.transcript.set('');
+    this.insertionIndex.set(null);
     this.editedTranscript.set('');
     this.originalTranscriptResults.set([]);
     this.editedTranscriptResults.set([]);
