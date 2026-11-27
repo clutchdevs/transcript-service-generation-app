@@ -49,8 +49,8 @@
               }
               <div class="min-w-0">
                 <button type="button" class="file-title" (click)="onViewJob(job)">{{ title }}</button>
-                <div class="file-meta">{{ formatDuration(job) }}
-                  <span class="mobile-status"> · {{ getStatusName(job.statusId) }}</span>
+                <div class="file-meta"><span>{{ formatDuration(job) }}</span>
+                  <span class="status mobile-status" [attr.data-status]="job.statusId">{{ getStatusName(job.statusId) }}</span>
                   @if (isMediaUnavailable(job.id)) { <span> · Archivo no disponible</span> }
                 </div>
               </div>
