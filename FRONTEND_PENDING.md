@@ -19,6 +19,15 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 ## Roadmap split
 
+### Orden de trabajo acordado · 27 de noviembre de 2026
+
+1. **Duración de archivos (FE-MD-002).** Resolver la presentación de duraciones desconocidas en el listado y el detalle.
+2. **Prueba móvil con archivos reales (FE-MD-001).** La posición del reproductor recibió el visto bueno. Falta corregir dos palabras con el teclado abierto, guardar y reabrir; probar también un video y un trabajo cuyo original ya no esté disponible.
+3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
+4. **Nueva transcripción y Ajustes.** Revisar errores de carga y del proveedor, unificar selectores y probar que las preferencias llegan al formulario.
+5. **Editor (FE-ED-003).** Priorizar con la prueba móvil las mejoras para corregir varias palabras, insertar una palabra y consultar su confianza.
+6. **Micrófono (FE-RT-004).** Acordar con César el contrato de sesión antes de integrar captura, resultados parciales y finales, cierre y recuperación.
+
 ### Se puede hacer sin backend
 - `FE-MD-001`: probar en un teléfono físico la reproducción de audio y video, el paso del listado al detalle y el teclado durante la corrección.
 - `FE-RT-003`: completar panel/config local del mock de Speechmatics Realtime segun config permitida por docs/backend.
@@ -395,7 +404,16 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
   - renovar URL si expiro o si la pestaña estuvo abierta mas de 15 min
   - tests de render en listado/detalle, seek y calculo de token activo
 
+### FE-MD-002 · Duración desconocida en listado y detalle
+
+**Pendiente · 27 de noviembre de 2026.** En el listado se observaron MP4 completados con `0:00`. El backend inicializa la duración en cero y solo la calcula para audio. La tabla muestra `job.durationSeconds`; el navegador obtiene de forma independiente la duración del medio seleccionado.
+
+- Mostrar «Duración no disponible» para un valor ausente, cero o inválido, en el listado y en los datos del detalle. Conservar las duraciones válidas informadas por la API.
+- Cuando el reproductor obtenga una duración positiva y finita, usarla para ese trabajo. Abrir el listado debe seguir sin solicitar los archivos de todas las filas.
+- Probar un MP4 histórico con cero, un MP4 nuevo con duración conocida, un audio válido y un archivo inaccesible. Coordinar con César el cálculo persistente y la recuperación de datos históricos. [BE-109 en la rama de revisión del backend](https://github.com/cedaesca/transcriptor/blob/b4a33e0/docs/BACKEND_PENDING.md#be-109--duración-de-videos-mp4)
+
 ### FE-NT-003 - Presets system
+
 - Priority: `P2`
 - Estimate: `M`
 - Status: `Backlog`
