@@ -81,20 +81,24 @@ export function updateResultContent(
   return updatedResults;
 }
 
-export function insertResultAfter(
+export function insertResultAtWord(
   results: EditableTranscriptResult[],
   index: number,
   content: string,
+  side: 'before' | 'after' = 'after',
 ): EditableTranscriptResult[] {
   const updatedResults = cloneTranscriptResults(results);
-  const previous = updatedResults[index];
-  const next = updatedResults[index + 1];
-  const startTime = previous?.end_time ?? previous?.start_time ?? 0;
-  const endTime = next?.start_time && next.start_time > startTime
-    ? next.start_time
-    : startTime + 0.01;
-  const language = previous?.alternatives?.[0]?.language ?? next?.alternatives?.[0]?.language;
-  const speaker = previous?.alternatives?.[0]?.speaker ?? next?.alternatives?.[0]?.speaker;
+  const position = side === 'before' ? index : index + 1;
+  const previous = updatedResults[position - 1];
+  const next = updatedResults[position];
+  const previousEnd = previous?.end_time ?? previous?.start_time ?? 0;
+  const endTime = next?.start_time ?? previousEnd + 0.01;
+  const startTime = side === 'before'
+    ? Math.min(endTime, Math.max(previousEnd, endTime - 0.3))
+    : Math.min(previousEnd, endTime);
+  const anchor = updatedResults[index]?.alternatives?.[0];
+  const language = anchor?.language ?? previous?.alternatives?.[0]?.language ?? next?.alternatives?.[0]?.language;
+  const speaker = anchor?.speaker ?? previous?.alternatives?.[0]?.speaker ?? next?.alternatives?.[0]?.speaker;
 
   const inserted: EditableTranscriptResult = {
     alternatives: [
@@ -116,7 +120,7 @@ export function insertResultAfter(
     },
   };
 
-  updatedResults.splice(index + 1, 0, inserted);
+  updatedResults.splice(position, 0, inserted);
   return updatedResults;
 }
 

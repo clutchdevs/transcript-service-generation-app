@@ -114,7 +114,7 @@
 
       <div class="detail-workspace space-y-4">
         @if (isCompleted()) {
-          <section class="transport" aria-label="Reproductor del archivo original">
+          <section #transport class="transport" aria-label="Reproductor del archivo original">
             @if (isMediaUnavailable()) {
               <p role="status">El archivo original ya no está disponible.</p>
             } @else {
@@ -144,7 +144,7 @@
                   <app-button variant="ghost" size="sm" (clicked)="videoFolded.set(!videoFolded())">{{ videoFolded() ? 'Mostrar video' : 'Plegar video' }}</app-button>
                 }
                 @if (activeMedia() && paragraphs().length) {
-                  <app-button variant="ghost" size="sm" [disabled]="(activePlaybackTokenIndex() ?? -1) < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
+                  <app-button variant="ghost" size="sm" [disabled]="playbackAnchor() < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
                 }
               </div>
             }
@@ -176,7 +176,7 @@
               </div>
             </header>
             @if (transcriptMode() === 'edited') {
-              <p class="editor-hint">Seleccioná una palabra para cambiarla, eliminarla o agregar otra después.</p>
+              <p class="editor-hint">Seleccioná una palabra para cambiarla, eliminarla o agregar otra antes o después.</p>
             }
             @if (transcriptMode() === 'edited' || hasUnsavedChanges() || saveStatus() === 'error') {
               <div class="save-line">
@@ -198,22 +198,26 @@
                   @if (paragraph.speaker) { <span>{{ paragraph.speaker }}</span> }
                 </div>
                 <p class="passage-text">@for (word of paragraph.words; track word.index) {<ng-container>{{ word.space ? ' ' : '' }}</ng-container>@if (transcriptMode() === 'edited') {
+                    @if (word.index === editingTokenIndex() && !word.deleted) {
+                      @if (insertionSide() === 'after') { <span>{{ word.text }} </span> }
+                      <input class="word-input" type="text" [attr.aria-label]="insertionSide() ? 'Palabra nueva' : 'Editar palabra'"
+                        [attr.size]="editingTokenValue().length || 6" [value]="editingTokenValue()" (input)="onTokenEditInput($event)"
+                        (keydown.enter)="finishWord(true)" (keydown.escape)="finishWord(false)" />
+                      @if (insertionSide() === 'before') { <span> {{ word.text }}</span> }
+                    } @else {
                     <button type="button" class="word" [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index"
                       [class.selected]="editingTokenIndex() === word.index" [class.line-through]="word.deleted"
                       [attr.tabindex]="word.index === focusWord() || word === paragraph.words[0] ? 0 : -1"
                       (click)="startTokenEdit(word.index)">{{ word.text }}</button>
-                  } @else {<span [class.spoken]="activePlaybackTokenIndex() === word.index">{{ word.text }}</span>}
+                    }
+                  } @else {<span [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index">{{ word.text }}</span>}
                 }</p>
                 @let idx = editingTokenIndex();
                 @if (idx !== null && idx >= paragraph.words[0].index && idx <= paragraph.words[paragraph.words.length - 1].index) {
                   <div class="correction">
                     @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                      <label>Editar palabra
-                        <input class="word-input" type="text" [value]="editingTokenValue()" (input)="onTokenEditInput($event)"
-                          (keydown.enter)="finishWord(true)" (keydown.escape)="finishWord(false)" />
-                      </label>
                       <div class="flex flex-wrap gap-1">
-                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">Aplicar cambio</app-button>
+                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">{{ insertionSide() ? 'Agregar palabra' : 'Aplicar cambio' }}</app-button>
                         <app-button size="sm" variant="ghost" (clicked)="finishWord(false)">Cancelar</app-button>
                       </div>
                     }
@@ -221,11 +225,12 @@
                       <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
                       <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
                       <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
-                      @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx)">Agregar palabra después</app-button>
+                      @if (!insertionSide() && editedTranscriptResults()[idx].edit?.status !== 'deleted') {
+                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'before')">Agregar antes</app-button>
+                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'after')">Agregar después</app-button>
                         <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
                       }
-                      @if (editedTranscriptResults()[idx].edit) {
+                      @if (!insertionSide() && editedTranscriptResults()[idx].edit) {
                         <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
                       }
                     </div>
@@ -322,6 +327,15 @@
             }
           </div>
         }
+        @if (playerOutside() && activeMedia() && (playing() || playbackTime() > 0) && editingTokenIndex() === null && !isMediaUnavailable()) {
+          <aside class="compact-player" aria-label="Reproductor compacto">
+            <app-button size="sm" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : atEnd() ? 'Repetir' : 'Reanudar' }}</app-button>
+            <span class="tabular-nums">{{ clock(playbackTime()) }}</span>
+            @if (paragraphs().length) {
+              <app-button size="sm" variant="ghost" [disabled]="playbackAnchor() < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
+            }
+          </aside>
+        }
       </div>
 
   }
@@ -379,17 +393,6 @@
     <app-button variant="primary" (clicked)="onConfirmEditTitle()">Guardar</app-button>
   </div>
 </app-modal>
-@if (insertionIndex() !== null) {
-  <app-modal [open]="true" title="Agregar palabra" (closed)="insertionIndex.set(null)">
-    <label class="block text-sm font-medium">Nueva palabra después de «{{ insertionAnchor() }}»
-      <input #newWord class="word-input" type="text" (input)="insertionText.set(newWord.value)" (keydown.enter)="confirmInsertion()" />
-    </label>
-    <div modal-footer class="flex gap-2">
-      <app-button variant="ghost" (clicked)="insertionIndex.set(null)">Cancelar</app-button>
-      <app-button [disabled]="!insertionText().trim()" (clicked)="confirmInsertion()">Agregar palabra</app-button>
-    </div>
-  </app-modal>
-}
 <app-modal [open]="restoreOpen()" title="Restaurar toda la transcripción" (closed)="restoreOpen.set(false)">
   <p>Se reemplazarán todas las correcciones de este trabajo por el texto original.</p>
   <div modal-footer class="flex flex-wrap gap-2">

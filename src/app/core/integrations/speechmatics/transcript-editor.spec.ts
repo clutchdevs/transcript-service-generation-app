@@ -1,7 +1,7 @@
 import {
   cloneTranscriptResults,
   composeTranscriptFromResults,
-  insertResultAfter,
+  insertResultAtWord,
   restoreResult,
   serializeTranscriptResults,
   softDeleteResult,
@@ -47,7 +47,7 @@ describe('transcript editor utilities', () => {
   });
 
   it('should insert tokens with interpolated timing metadata', () => {
-    const edited = insertResultAfter(cloneTranscriptResults(baseResults), 0, 'beautiful');
+    const edited = insertResultAtWord(cloneTranscriptResults(baseResults), 0, 'beautiful');
 
     expect(composeTranscriptFromResults(edited)).toBe('Hello beautiful world.');
     expect(edited[1].edit?.status).toBe('inserted');
@@ -66,7 +66,7 @@ describe('transcript editor utilities', () => {
   });
 
   it('should remove inserted tokens when restored', () => {
-    const inserted = insertResultAfter(cloneTranscriptResults(baseResults), 0, 'new');
+    const inserted = insertResultAtWord(cloneTranscriptResults(baseResults), 0, 'new');
     const restored = restoreResult(inserted, 1);
 
     expect(composeTranscriptFromResults(restored)).toBe('Hello world.');

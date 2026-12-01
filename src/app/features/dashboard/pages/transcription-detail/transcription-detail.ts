@@ -16,7 +16,7 @@ import {
   composeTranscriptFromResults,
   EditableTranscriptResult,
   getResultContent,
-  insertResultAfter,
+  insertResultAtWord,
   isDeletedResult,
   restoreResult,
   serializeTranscriptResults,
@@ -161,8 +161,22 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     });
   });
   readonly hasUnsavedChanges = computed(() => serializeTranscriptResults(this.editedTranscriptResults()) !== this.savedEditedTranscriptSnapshot());
+  readonly playbackAnchor = computed(() => {
+    const active = this.activePlaybackTokenIndex();
+    if (active !== null && active >= 0) return active;
+    const results = this.playbackTranscriptResults();
+    let anchor = -1;
+    for (let index = 0; index < results.length; index++) {
+      const word = results[index];
+      if (word.type === 'punctuation' || isDeletedResult(word)) continue;
+      if (word.start_time > this.playbackTime()) return anchor < 0 ? index : anchor;
+      anchor = index;
+    }
+    return anchor;
+  });
   readonly hasWordDraft = computed(() => {
     const index = this.editingTokenIndex();
+    if (this.insertionSide()) return !!this.editingTokenValue().trim();
     return index !== null && this.editingTokenValue().trim() !== getResultContent(this.editedTranscriptResults()[index]);
   });
   readonly canSaveEdits = computed(() => this.saveStatus() !== 'saving' &&
@@ -299,7 +313,24 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       });
   }
 
+  readonly playerOutside = signal(false);
+  private playerObserver?: IntersectionObserver;
+  private observedPlayer?: HTMLElement;
+
+  @ViewChild('transport') set transport(element: ElementRef<HTMLElement> | undefined) {
+    if (element?.nativeElement === this.observedPlayer) return;
+    this.observedPlayer = element?.nativeElement;
+    this.playerObserver?.disconnect();
+    this.playerOutside.set(false);
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    this.playerObserver = new IntersectionObserver(([entry]) => {
+      this.playerOutside.set(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
+    }, { root: this.host.nativeElement.closest('main') });
+    this.playerObserver.observe(element.nativeElement);
+  }
+
   ngOnDestroy(): void {
+    this.playerObserver?.disconnect();
     this.editorSession++;
     this.loadVersion++;
     this.clearAutosaveTimeout();
@@ -352,8 +383,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   hasPendingWork(): boolean {
-    return !!this.job() && (this.hasUnsavedChanges() || this.hasWordDraft() || this.saveStatus() === 'saving' ||
-      (this.insertionIndex() !== null && !!this.insertionText().trim()));
+    return !!this.job() && (this.hasUnsavedChanges() || this.hasWordDraft() || this.saveStatus() === 'saving');
   }
 
   beforeUnload(event: BeforeUnloadEvent): void {
@@ -374,7 +404,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   async saveAndLeave(): Promise<void> {
-    if (this.insertionIndex() !== null) this.confirmInsertion();
     await this.saveEditsManually();
     if (!this.hasPendingWork()) this.finishLeave(true);
   }
@@ -408,7 +437,12 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.editingTokenIndex() !== index) this.commitTokenEdit();
+    const selected = this.editingTokenIndex();
+    if (selected !== null && this.insertionSide() && this.editingTokenValue().trim()) {
+      const position = selected + (this.insertionSide() === 'after' ? 1 : 0);
+      if (position <= index) index++;
+    }
+    this.commitTokenEdit();
     this.detailMedia?.nativeElement.pause();
     this.resumeOnReady = false;
     this.focusWord.set(index);
@@ -428,48 +462,42 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     const index = this.editingTokenIndex();
     const nextContent = this.editingTokenValue().trim();
 
-    if (index === null || !nextContent || nextContent === getResultContent(this.editedTranscriptResults()[index])) {
+    const side = this.insertionSide();
+    if (index === null || !nextContent || (!side && nextContent === getResultContent(this.editedTranscriptResults()[index]))) {
       this.cancelTokenEdit();
       return;
     }
 
-    this.setEditedTranscriptResults(updateResultContent(this.editedTranscriptResults(), index, nextContent));
+    const results = this.editedTranscriptResults();
+    this.setEditedTranscriptResults(side ? insertResultAtWord(results, index, nextContent, side) : updateResultContent(results, index, nextContent));
+    if (side) this.focusWord.set(index + (side === 'after' ? 1 : 0));
     this.cancelTokenEdit();
     this.markEditedTranscriptDirty();
   }
 
   cancelTokenEdit(): void {
+    this.insertionSide.set(null);
     this.editingTokenIndex.set(null);
     this.editingTokenValue.set('');
   }
 
   finishWord(confirm: boolean): void {
+    if (confirm && !this.editingTokenValue().trim()) return;
     if (confirm) this.commitTokenEdit();
     else this.cancelTokenEdit();
     this.view.detectChanges();
     this.host.nativeElement.querySelector<HTMLElement>(`[data-word="${this.focusWord()}"]`)?.focus({ preventScroll: true });
   }
 
-  readonly insertionIndex = signal<number | null>(null);
-  readonly insertionText = signal('');
-  readonly insertionAnchor = computed(() => {
-    const index = this.insertionIndex();
-    return index === null ? '' : getResultContent(this.editedTranscriptResults()[index]);
-  });
+  readonly insertionSide = signal<'before' | 'after' | null>(null);
 
-  openInsertion(index: number): void {
+  openInsertion(index: number, side: 'before' | 'after'): void {
     this.commitTokenEdit();
-    this.insertionText.set('');
-    this.insertionIndex.set(index);
-  }
-
-  confirmInsertion(): void {
-    const index = this.insertionIndex();
-    const content = this.insertionText().trim();
-    if (index === null || !content) return;
-    this.insertionIndex.set(null);
-    this.setEditedTranscriptResults(insertResultAfter(this.editedTranscriptResults(), index, content));
-    this.markEditedTranscriptDirty();
+    this.startTokenEdit(index);
+    this.insertionSide.set(side);
+    this.editingTokenValue.set('');
+    this.view.detectChanges();
+    this.host.nativeElement.querySelector<HTMLInputElement>('.word-input')?.focus();
   }
 
   deleteToken(index: number): void {
@@ -594,7 +622,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   returnToAudio(): void {
     this.showSection('Transcripción');
-    this.host.nativeElement.querySelector('.spoken')?.scrollIntoView({ block: 'center' });
+    this.host.nativeElement.querySelector(`[data-word="${this.playbackAnchor()}"]`)?.scrollIntoView({ block: 'center' });
   }
 
   goBack(): void {
@@ -889,7 +917,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.focusWord.set(0);
     this.transcriptMode.set('original');
     this.transcript.set('');
-    this.insertionIndex.set(null);
+    this.insertionSide.set(null);
     this.editedTranscript.set('');
     this.originalTranscriptResults.set([]);
     this.editedTranscriptResults.set([]);

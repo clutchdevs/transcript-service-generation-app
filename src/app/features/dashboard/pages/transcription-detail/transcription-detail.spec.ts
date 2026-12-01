@@ -237,6 +237,24 @@ describe('TranscriptionDetail', () => {
     expect(audio.currentTime).toBe(4);
   });
 
+  it('shows one compact transport only away from the player and outside word editing', async () => {
+    await component.loadMediaForPlayback();
+    fixture.detectChanges();
+    component.playing.set(true);
+    component.playerOutside.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.compact-player')).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('audio').length).toBe(1);
+    component.setTranscriptMode('edited');
+    component.startTokenEdit(0);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.compact-player')).toBeNull();
+    component.finishWord(false);
+    component.playerOutside.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.compact-player')).toBeNull();
+  });
+
   it('keeps an unconfirmed word on screen when the user cancels navigation', async () => {
     component.setTranscriptMode('edited');
     component.startTokenEdit(0);
@@ -314,12 +332,27 @@ describe('TranscriptionDetail', () => {
   it('adds the entered word only when insertion is confirmed', () => {
     component.setTranscriptMode('edited');
     component.startTokenEdit(0);
-    component.openInsertion(0);
-    component.insertionText.set('nuevo');
+    component.openInsertion(0, 'after');
+    component.editingTokenValue.set('nuevo');
     expect(component.editedTranscript()).toBe('Texto inicial.');
-    component.confirmInsertion();
+    component.finishWord(true);
     expect(component.editedTranscript()).toBe('Texto nuevo inicial.');
     expect(component.editedTranscriptResults()[1].edit?.status).toBe('inserted');
+  });
+
+  it('keeps the first original token intact when saving a word inserted before it', async () => {
+    const original = component.editedTranscriptResults()[0];
+    component.setTranscriptMode('edited');
+    component.openInsertion(0, 'before');
+    const input = fixture.nativeElement.querySelector('.passage-text input') as HTMLInputElement;
+    input.value = 'Hoy';
+    input.dispatchEvent(new Event('input'));
+    await component.listenAt(original.start_time);
+    expect(component.editedTranscriptResults()[0]).toEqual(original);
+    expect(component.editingTokenValue()).toBe('Hoy');
+    await component.saveEditsManually();
+    expect(component.editedTranscript()).toBe('Hoy Texto inicial.');
+    expect(component.editedTranscriptResults()[1]).toEqual(original);
   });
 
   it('should hydrate backend edited transcript when available', async () => {

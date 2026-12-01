@@ -23,7 +23,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 1. **Guardado.** El campo de palabra indica si hay una corrección pendiente. Guardar incluye el texto del campo. Enter aplica la palabra y el autoguardado respeta la preferencia del usuario. Validar en teléfono con el teclado abierto y una conexión interrumpida.
 2. **Organización implementada.** El encabezado reúne estado, título y acciones del trabajo. Detalles del archivo contiene los metadatos y la eliminación. Debajo del reproductor se puede abrir Transcripción, Resumen o Traducciones cuando corresponda. Las traducciones conservan sus segmentos y se consultan por idioma. En la prueba final, verificar el retorno al pasaje de lectura con una entrevista larga mientras sigue sonando el audio.
-3. **Edición y escucha pendientes.** Probar la inserción antes o después dentro de la frase, incluida la primera palabra. Evaluar un reproductor compacto al salir de vista y una acción independiente para volver al instante que está sonando.
+3. **Edición y escucha implementadas.** El campo de palabra aparece en la frase y admite inserción antes o después. El reproductor compacto permite pausar, reanudar y volver al texto cuando el principal queda arriba, fuera de vista. En teléfono queda validar la primera inserción con teclado abierto, escuchar antes de confirmar, guardar y reabrir. En una entrevista larga, comprobar también el retorno desde Traducciones.
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
