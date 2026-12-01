@@ -197,7 +197,7 @@ describe('TranscriptionDetail', () => {
     expect(reader.componentInstance.transcriptMode()).toBe('corrected');
     const element: HTMLElement = reader.nativeElement;
     expect(element.querySelector('.passage-text')?.textContent?.trim()).toBe('Corregido');
-    const version = element.querySelector<HTMLSelectElement>('[aria-label="Versión de la transcripción"]')!;
+    const version = element.querySelector<HTMLSelectElement>('select[aria-label="Versión de la transcripción"]')!;
     version.value = 'original';
     version.dispatchEvent(new Event('change'));
     reader.detectChanges();
@@ -300,7 +300,7 @@ describe('TranscriptionDetail', () => {
 
   it('should switch to editable mode and save edited transcript results', async () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -409,7 +409,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable manual save when there are no changes', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -499,7 +499,7 @@ describe('TranscriptionDetail', () => {
 
     try {
       const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
+        .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar') as HTMLButtonElement;
 
       editableButton.click();
       fixture.detectChanges();
@@ -544,7 +544,7 @@ describe('TranscriptionDetail', () => {
 
   it('should disable save button again after restoring original content', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar') as HTMLButtonElement;
 
     editableButton.click();
     fixture.detectChanges();
@@ -576,6 +576,7 @@ describe('TranscriptionDetail', () => {
     currentJob = {
       ...mockJob,
       metadata: {
+        ...mockJob.metadata,
         summary: { content: 'Resumen breve generado por Speechmatics.' },
         translations: {
           en: [{ content: 'Generated translated text in English.' }],
@@ -605,6 +606,20 @@ describe('TranscriptionDetail', () => {
     expect(detail.playbackTime()).toBe(12);
     expect(detail.transcriptMode()).toBe('edited');
     expect(secondFixture.nativeElement.querySelector('.transcript-body').hidden).toBe(false);
+
+    detail.startTokenEdit(0);
+    detail.editingTokenValue.set('Corrección');
+    detail.showSection('Traducciones');
+    const commands = secondFixture.nativeElement.querySelector('.result-commands') as HTMLElement;
+    expect(commands.querySelector('[role=status]')?.textContent).toMatch(/Transcripción ·\s*Corrección sin guardar/);
+    expect(commands.textContent).toContain('Descargar .txt');
+    detail.setTranscriptMode('corrected');
+    detail.showSection('Transcripción');
+    expect(commands.textContent).toContain('Cambios sin guardar');
+    expect(commands.textContent).not.toContain('Editar');
+    await detail.saveEditsManually();
+    secondFixture.detectChanges();
+    expect(commands.textContent).toContain('Editar');
   });
 
   it('should render feature warning messages when translation or summary fail', async () => {

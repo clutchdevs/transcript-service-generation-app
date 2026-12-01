@@ -3,6 +3,7 @@
   [disabled]="disabled || loading"
   [class]="buttonClasses"
   [attr.aria-label]="ariaLabel || null"
+  [attr.aria-pressed]="ariaPressed ?? null"
   [attr.aria-busy]="loading || null"
   (click)="onClick()"
 >

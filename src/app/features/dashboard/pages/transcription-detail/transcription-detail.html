@@ -160,8 +160,11 @@
               </nav>
             }
             <div class="result-commands" [class.editing-commands]="editingDocument()" role="group" [attr.aria-label]="editingDocument() ? 'Herramientas de edición' : 'Acciones del resultado'">
-              @if (editingDocument() || (activeSection() === 'Transcripción' && (hasUnsavedChanges() || saveStatus() === 'error' || saveStatus() === 'saving'))) {
-                <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
+              @if (editingDocument() || showSaveControls()) {
+                <span role="status" [class]="saveStatusBadgeClasses()">
+                  @if (activeSection() !== 'Transcripción') { Transcripción · }
+                  {{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}
+                </span>
                 <div class="command-group">
                   <app-button size="sm" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">{{ saveStatus() === 'error' ? 'Reintentar' : 'Guardar cambios' }}</app-button>
                   @if (editingDocument()) {
@@ -169,17 +172,21 @@
                   }
                 </div>
               }
-              @if (!editingDocument()) {
+              @if (!editingDocument() && (activeSection() !== 'Transcripción' || !showSaveControls())) {
                 @if (activeSection() === 'Transcripción' && hasTranscript()) {
                   <div class="command-group">
                     @if (hasCorrections()) {
-                      <select class="result-select" aria-label="Versión de la transcripción" [value]="transcriptMode()" (change)="setTranscriptMode($any($event.target).value)">
+                      <div class="hidden md:flex" role="group" aria-label="Versión de la transcripción">
+                        <app-button size="sm" [variant]="transcriptMode() === 'original' ? 'secondary' : 'ghost'" [ariaPressed]="transcriptMode() === 'original'" (clicked)="setTranscriptMode('original')">Original</app-button>
+                        <app-button size="sm" [variant]="transcriptMode() === 'corrected' ? 'secondary' : 'ghost'" [ariaPressed]="transcriptMode() === 'corrected'" (clicked)="setTranscriptMode('corrected')">Corregida</app-button>
+                      </div>
+                      <select class="result-select md:hidden" aria-label="Versión de la transcripción" [value]="transcriptMode()" (change)="setTranscriptMode($any($event.target).value)">
                         <option value="original">Original</option>
                         <option value="corrected">Corregida</option>
                       </select>
                     }
                     @if (editedTranscriptResults().length) {
-                      <app-button size="sm" (clicked)="setTranscriptMode('edited')">Editar transcripción</app-button>
+                      <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode('edited')">Editar</app-button>
                     }
                   </div>
                 } @else if (activeSection() === 'Traducciones' && hasTranslations()) {
@@ -242,17 +249,30 @@
                       </div>
                     }
                     <div class="edit-actions">
-                      <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
-                      <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
                       <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
                       @if (!insertionSide() && editedTranscriptResults()[idx].edit?.status !== 'deleted') {
                         <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'before')">Agregar antes</app-button>
                         <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'after')">Agregar después</app-button>
-                        <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
                       }
-                      @if (!insertionSide() && editedTranscriptResults()[idx].edit) {
-                        <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
-                      }
+                      <ng-template #wordManagement>
+                        <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
+                        <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
+                        @if (!insertionSide() && editedTranscriptResults()[idx].edit?.status !== 'deleted') {
+                          <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
+                        }
+                        @if (!insertionSide() && editedTranscriptResults()[idx].edit) {
+                          <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
+                        }
+                      </ng-template>
+                      <div class="hidden flex-wrap md:flex">
+                        <ng-container [ngTemplateOutlet]="wordManagement" />
+                      </div>
+                      <details class="w-full text-sm md:hidden">
+                        <summary class="cursor-pointer py-2">Más acciones de palabra</summary>
+                        <div class="flex flex-wrap">
+                          <ng-container [ngTemplateOutlet]="wordManagement" />
+                        </div>
+                      </details>
                     </div>
                   </div>
                 }

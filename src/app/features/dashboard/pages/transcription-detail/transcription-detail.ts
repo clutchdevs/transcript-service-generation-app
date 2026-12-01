@@ -199,6 +199,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   });
   readonly canSaveEdits = computed(() => this.saveStatus() !== 'saving' &&
     (this.hasWordDraft() ? !!this.editingTokenValue().trim() : this.hasUnsavedChanges()));
+  readonly showSaveControls = computed(() => this.hasWordDraft() || this.hasUnsavedChanges() ||
+    this.saveStatus() === 'saving' || this.saveStatus() === 'error');
   readonly saveStatusMessage = computed(() => {
     if (this.hasWordDraft() && this.saveStatus() !== 'error') {
       return this.editingTokenValue().trim() ? 'Corrección sin guardar' : 'Escribí una palabra o elegí Eliminar';
@@ -212,7 +214,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
         }
         return 'Guardado';
       case 'error':
-        return 'Error al guardar';
+        return 'No se pudo guardar';
       default:
         return '';
     }
@@ -233,7 +235,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     }
 
     if (this.hasUnsavedChanges() || this.hasWordDraft()) {
-      return `${base} bg-blue-100 text-blue-800`;
+      return `${base} bg-amber-100 text-amber-800`;
     }
 
     return `${base} bg-gray-100 text-gray-700`;

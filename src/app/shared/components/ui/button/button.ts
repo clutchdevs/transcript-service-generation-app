@@ -20,6 +20,7 @@ export class Button {
   @Input() icon?: string;
   @Input() iconPosition: 'left' | 'right' = 'left';
   @Input() ariaLabel?: string; // For icon-only buttons
+  @Input() ariaPressed?: boolean;
   @Input() customClasses?: string; // For additional custom classes
   @Input() iconOnly = false;
 
