@@ -1,4 +1,4 @@
-<div class="space-y-6">
+<div #detailScroll class="detail-scroll space-y-6">
   <!-- Header -->
   <div class="flex items-center justify-between">
     <app-button
@@ -327,19 +327,20 @@
             }
           </div>
         }
-        @if (playerOutside() && activeMedia() && (playing() || playbackTime() > 0) && editingTokenIndex() === null && !isMediaUnavailable()) {
-          <aside class="compact-player" aria-label="Reproductor compacto">
-            <app-button size="sm" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : atEnd() ? 'Repetir' : 'Reanudar' }}</app-button>
-            <span class="tabular-nums">{{ clock(playbackTime()) }}</span>
-            @if (paragraphs().length) {
-              <app-button size="sm" variant="ghost" [disabled]="playbackAnchor() < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
-            }
-          </aside>
-        }
       </div>
 
   }
 </div>
+
+@if (playerOutside() && activeMedia() && (playing() || playbackTime() > 0) && editingTokenIndex() === null && !isMediaUnavailable()) {
+  <aside class="compact-player" aria-label="Reproductor compacto">
+    <app-button size="sm" (clicked)="togglePlay()">{{ playing() ? 'Pausar' : atEnd() ? 'Repetir' : 'Reanudar' }}</app-button>
+    <span class="tabular-nums">{{ clock(playbackTime()) }}</span>
+    @if (paragraphs().length) {
+      <app-button size="sm" variant="ghost" [disabled]="playbackAnchor() < 0" (clicked)="returnToAudio()">Ir a la palabra</app-button>
+    }
+  </aside>
+}
 
 <app-modal
   [open]="showCancelModal()"

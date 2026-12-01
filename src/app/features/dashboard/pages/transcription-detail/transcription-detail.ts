@@ -606,7 +606,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   showSection(section: ResultSection): void {
     if (this.activeSection() === section) return;
-    const container = this.host.nativeElement.closest('main');
+    const pane = this.detailScroll.nativeElement;
+    const container = getComputedStyle(pane).overflowY === 'auto' ? pane : this.host.nativeElement.closest('main');
     const nav = this.resultNav?.nativeElement;
     const position = container?.scrollTop ?? 0;
     this.readingPositions.set(this.activeSection(), position);
@@ -619,6 +620,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       container.scrollTop = this.readingPositions.get(section) ?? Math.min(position, Math.max(0, panelTop));
     }
   }
+
+  @ViewChild('detailScroll', { static: true }) private detailScroll!: ElementRef<HTMLElement>;
 
   returnToAudio(): void {
     this.showSection('Transcripción');
