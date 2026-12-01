@@ -556,6 +556,18 @@ describe('TranscriptionDetail', () => {
 
     expect(secondFixture.nativeElement.textContent).toContain('Resumen breve generado por Speechmatics.');
     expect(secondFixture.nativeElement.textContent).toContain('Generated translated text in English.');
+    const detail = secondFixture.componentInstance;
+    detail.setTranscriptMode('edited');
+    detail.playbackTime.set(12);
+    detail.showSection('Resumen');
+    expect(secondFixture.nativeElement.querySelector('.reader').hidden).toBe(true);
+    expect(detail.activeSection()).toBe('Resumen');
+    detail.showSection('Traducciones');
+    expect(detail.translationLanguage()).toBe('en');
+    detail.showSection('Transcripción');
+    expect(detail.playbackTime()).toBe(12);
+    expect(detail.transcriptMode()).toBe('edited');
+    expect(secondFixture.nativeElement.querySelector('.reader').hidden).toBe(false);
   });
 
   it('should render feature warning messages when translation or summary fail', async () => {

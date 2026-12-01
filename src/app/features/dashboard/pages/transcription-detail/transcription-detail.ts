@@ -24,6 +24,8 @@ import {
   updateResultContent,
 } from '../../../../core/integrations/speechmatics/transcript-editor';
 
+type ResultSection = 'Transcripción' | 'Resumen' | 'Traducciones';
+
 @Component({
   selector: 'app-transcription-detail',
   standalone: true,
@@ -101,6 +103,20 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly hasSummary = computed(() => this.summaryContent().trim().length > 0);
   readonly translationLanguageCodes = computed(() => Object.keys(this.translationsMap()));
   readonly hasTranslations = computed(() => this.translationLanguageCodes().length > 0);
+  readonly languageChoice = signal('');
+  readonly translationLanguage = computed(() => this.translationLanguageCodes().includes(this.languageChoice())
+    ? this.languageChoice() : this.translationLanguageCodes()[0] ?? '');
+  readonly resultSections = computed(() => {
+    const sections: ResultSection[] = ['Transcripción'];
+    if (this.hasSummary() || this.summarizationErrors().length) sections.push('Resumen');
+    if (this.hasTranslations() || this.translationErrors().length) sections.push('Traducciones');
+    return sections;
+  });
+  private readonly sectionChoice = signal<ResultSection>('Transcripción');
+  readonly activeSection = computed(() => this.resultSections().includes(this.sectionChoice())
+    ? this.sectionChoice() : 'Transcripción');
+  private readonly readingPositions = new Map<ResultSection, number>();
+  @ViewChild('resultNav') private resultNav?: ElementRef<HTMLElement>;
   readonly playbackTranscriptResults = computed(() => this.transcriptMode() !== 'original'
     ? this.editedTranscriptResults()
     : this.originalTranscriptResults());
@@ -514,7 +530,9 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   clock(seconds: number): string {
     const time = Math.max(0, Math.floor(seconds || 0));
-    return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
+    const minutes = Math.floor(time / 60);
+    const prefix = minutes >= 60 ? Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') : minutes;
+    return prefix + ':' + String(time % 60).padStart(2, '0');
   }
 
   async listenAt(seconds: number): Promise<void> {
@@ -558,7 +576,24 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     if (this.detailMedia) this.detailMedia.nativeElement.playbackRate = this.speed();
   }
 
+  showSection(section: ResultSection): void {
+    if (this.activeSection() === section) return;
+    const container = this.host.nativeElement.closest('main');
+    const nav = this.resultNav?.nativeElement;
+    const position = container?.scrollTop ?? 0;
+    this.readingPositions.set(this.activeSection(), position);
+    this.sectionChoice.set(section);
+    this.view.detectChanges();
+    if (container && nav) {
+      const panel = nav.parentElement?.querySelector<HTMLElement>('.result-nav ~ div:not([hidden])');
+      const panelTop = panel ? container.scrollTop + panel.getBoundingClientRect().top -
+        container.getBoundingClientRect().top - nav.offsetHeight : 0;
+      container.scrollTop = this.readingPositions.get(section) ?? Math.min(position, Math.max(0, panelTop));
+    }
+  }
+
   returnToAudio(): void {
+    this.showSection('Transcripción');
     this.host.nativeElement.querySelector('.spoken')?.scrollIntoView({ block: 'center' });
   }
 
@@ -746,11 +781,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.summarizationErrors.set(transcriptData.metadata?.summarization_errors ?? []);
   }
 
-  getTranslationDisplay(code: string): string {
-    const segments = this.translationsMap()[code] ?? [];
-    return segments.map((segment) => segment.content).join(' ').replace(/\s+/g, ' ').trim();
-  }
-
   private initializeEditableTranscript(job: TranscriptionJob, originalText: string): void {
     const backendResults = job.editedTranscript?.results;
     const editableResults = Array.isArray(backendResults) && backendResults.length > 0
@@ -847,6 +877,9 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   private resetTranscriptState(): void {
+    this.sectionChoice.set('Transcripción');
+    this.readingPositions.clear();
+    this.languageChoice.set('');
     this.clearAutosaveTimeout();
     this.pendingSeek = null;
     this.resumeOnReady = false;

@@ -39,15 +39,80 @@
   @else if (job()) {
     @let currentJob = job()!;
 
-    <!-- Title -->
-    <div class="mb-6">
-      <h2 class="break-words text-2xl font-bold text-gray-900">{{ currentJob.title }}</h2>
-      <p class="mt-1 text-sm text-gray-600">{{ getLanguageName(currentJob.language) }} · {{ formatDuration(currentJob) }}</p>
-    </div>
+    <header class="file-header">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="min-w-0 break-words text-2xl font-bold text-gray-900">{{ currentJob.title }}</h2>
+        <app-button size="sm" variant="ghost" (clicked)="editTitle()">Editar título</app-button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                      [class.bg-yellow-100]="currentJob.statusId === 2"
+                      [class.text-yellow-800]="currentJob.statusId === 2"
+                      [class.bg-green-100]="currentJob.statusId === 3"
+                      [class.text-green-800]="currentJob.statusId === 3"
+                      [class.bg-red-100]="currentJob.statusId === 4"
+                      [class.text-red-800]="currentJob.statusId === 4"
+                      [class.bg-gray-100]="currentJob.statusId === 5"
+                      [class.text-gray-800]="currentJob.statusId === 5">
+                  {{ getStatusName(currentJob.statusId) }}
+                </span>
+        <span>{{ getLanguageName(currentJob.language) }} · {{ formatDuration(currentJob) }}</span>
+      </div>
+      @if (isPending()) {
+        <div class="flex flex-wrap gap-2">
+          <app-button size="sm" variant="secondary" (clicked)="refreshJob()">Actualizar estado</app-button>
+          <app-button size="sm" variant="ghost" (clicked)="cancelJob()">Cancelar procesamiento</app-button>
+        </div>
+      }
+      <details class="file-details">
+        <summary>Detalles del archivo</summary>
+        <dl class="grid gap-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <dt class="text-sm font-medium text-gray-500">Archivo original</dt>
+              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.originalFilename }}</dd>
+            </div>
+            <div>
+              <dt class="text-sm font-medium text-gray-500">Tamaño del archivo</dt>
+              <dd class="mt-1 text-sm text-gray-900">{{ formatFileSize(currentJob.fileSize) }}</dd>
+            </div>
+            @if (currentJob.wordCount) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Palabras</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.wordCount }}</dd>
+              </div>
+            }
+            @if (currentJob.confidenceScore) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Confianza</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ (currentJob.confidenceScore * 100).toFixed(1) }}%</dd>
+              </div>
+            }
+            <div>
+              <dt class="text-sm font-medium text-gray-500">Creado</dt>
+              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.createdAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
+            </div>
+            <div>
+              <dt class="text-sm font-medium text-gray-500">Actualizado</dt>
+              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.updatedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
+            </div>
+            @if (currentJob.processingStartedAt) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Inicio de procesamiento</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.processingStartedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
+              </div>
+            }
+            @if (currentJob.processingCompletedAt) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Completado</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.processingCompletedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
+              </div>
+            }
+        </dl>
+        <app-button size="sm" variant="ghost" customClasses="!text-red-700" (clicked)="deleteJob()">Eliminar transcripción</app-button>
+      </details>
+    </header>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Main Content -->
-      <div class="lg:col-span-2 space-y-6">
+      <div class="detail-workspace space-y-4">
         @if (isCompleted()) {
           <section class="transport" aria-label="Reproductor del archivo original">
             @if (isMediaUnavailable()) {
@@ -85,7 +150,14 @@
             }
           </section>
         }
-        <div class="reader bg-white shadow rounded-lg">
+        @if (resultSections().length > 1) {
+          <nav #resultNav class="result-nav" aria-label="Secciones del resultado">
+            @for (section of resultSections(); track section) {
+              <button type="button" [attr.aria-pressed]="activeSection() === section" (click)="showSection(section)">{{ section }}</button>
+            }
+          </nav>
+        }
+        <div [hidden]="activeSection() !== 'Transcripción'" class="reader bg-white shadow rounded-lg">
           @if (hasTranscript()) {
             <header class="reader-head">
               <h3>{{ transcriptMode() === 'original' || !hasCorrections() ? 'Transcripción original' : 'Transcripción corregida' }}</h3>
@@ -195,7 +267,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 015.636 5.636m12.728 12.728A9 9 0 005.636 5.636m12.728 12.728L5.636 5.636"></path>
               </svg>
               <p class="text-lg font-medium mb-2">Transcripción cancelada</p>
-              <p class="text-sm text-gray-600">Este job fue cancelado y no generará una transcripción.</p>
+              <p class="text-sm text-gray-600">El procesamiento se canceló antes de generar el texto.</p>
             </div>
           } @else {
             <div class="text-center py-8 text-gray-500">
@@ -205,8 +277,9 @@
         </div>
 
         @if (hasSummary() || summarizationErrors().length > 0) {
-          <div class="bg-white shadow rounded-lg p-6 space-y-3">
+          <div [hidden]="activeSection() !== 'Resumen'" class="bg-white shadow rounded-lg p-6 space-y-3">
             <h3 class="text-lg font-semibold text-gray-900">Resumen</h3>
+            @if (hasCorrections()) { <p class="text-sm text-gray-600">Resumen de la transcripción original.</p> }
 
             @if (hasSummary()) {
               <p class="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{{ summaryContent() }}</p>
@@ -223,18 +296,21 @@
         }
 
         @if (hasTranslations() || translationErrors().length > 0) {
-          <div class="bg-white shadow rounded-lg p-6 space-y-4">
+          <div [hidden]="activeSection() !== 'Traducciones'" class="bg-white shadow rounded-lg p-6 space-y-4">
             <h3 class="text-lg font-semibold text-gray-900">Traducciones</h3>
+            @if (hasCorrections()) { <p class="text-sm text-gray-600">Traducciones de la transcripción original.</p> }
 
             @if (hasTranslations()) {
-              <div class="space-y-4">
-                @for (code of translationLanguageCodes(); track code) {
-                  <div class="rounded-md border border-gray-200 p-3">
-                    <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{{ code }}</p>
-                    <p class="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{{ getTranslationDisplay(code) }}</p>
-                  </div>
-                }
-              </div>
+              @if (translationLanguageCodes().length > 1) {
+                <label>Idioma
+                  <select class="rounded border p-2" [value]="translationLanguage()" (change)="languageChoice.set($any($event.target).value)">
+                    @for (code of translationLanguageCodes(); track code) { <option [value]="code">{{ getLanguageName(code) }}</option> }
+                  </select>
+                </label>
+              } @else { <p>{{ getLanguageName(translationLanguage()) }}</p> }
+              @for (segment of translationsMap()[translationLanguage()]; track $index) {
+                <p class="max-w-prose whitespace-pre-wrap leading-relaxed" [attr.lang]="translationLanguage()">{{ segment.content }}</p>
+              }
             }
 
             @if (translationErrors().length > 0) {
@@ -248,135 +324,6 @@
         }
       </div>
 
-      <!-- Sidebar -->
-      <div class="space-y-6">
-        <!-- Actions -->
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-semibold text-gray-900 mb-4">Acciones</h3>
-          <div class="flex flex-col gap-3">
-            @if (isPending()) {
-              <div>
-                <app-button
-                  variant="secondary"
-                  size="md"
-                  [fullWidth]="true"
-                  (clicked)="refreshJob()"
-                >
-                  Actualizar estado
-                </app-button>
-              </div>
-              <div>
-                <app-button
-                  variant="ghost"
-                  size="md"
-                  [fullWidth]="true"
-                  customClasses="!text-red-600 hover:!text-red-700"
-                  (clicked)="cancelJob()"
-                >
-                  Cancelar
-                </app-button>
-              </div>
-            }
-            <div>
-              <app-button
-                variant="secondary"
-                size="md"
-                [fullWidth]="true"
-                (clicked)="editTitle()"
-              >
-                Editar título
-              </app-button>
-            </div>
-            <div>
-              <app-button
-                variant="ghost"
-                size="md"
-                [fullWidth]="true"
-                customClasses="!text-red-600 hover:!text-red-700"
-                (clicked)="deleteJob()"
-              >
-                Eliminar
-              </app-button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Job Information -->
-        <div class="bg-white shadow rounded-lg p-6">
-          <h3 class="text-lg font-semibold text-gray-900 mb-4">Información</h3>
-          <dl class="space-y-4">
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Estado</dt>
-              <dd class="mt-1">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                      [class.bg-yellow-100]="currentJob.statusId === 2"
-                      [class.text-yellow-800]="currentJob.statusId === 2"
-                      [class.bg-green-100]="currentJob.statusId === 3"
-                      [class.text-green-800]="currentJob.statusId === 3"
-                      [class.bg-red-100]="currentJob.statusId === 4"
-                      [class.text-red-800]="currentJob.statusId === 4"
-                      [class.bg-gray-100]="currentJob.statusId === 5"
-                      [class.text-gray-800]="currentJob.statusId === 5">
-                  {{ getStatusName(currentJob.statusId) }}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Título</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.title }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Archivo original</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.originalFilename }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Idioma</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ getLanguageName(currentJob.language) }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Duración</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ formatDuration(currentJob) }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Tamaño del archivo</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ formatFileSize(currentJob.fileSize) }}</dd>
-            </div>
-            @if (currentJob.wordCount) {
-              <div>
-                <dt class="text-sm font-medium text-gray-500">Palabras</dt>
-                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.wordCount }}</dd>
-              </div>
-            }
-            @if (currentJob.confidenceScore) {
-              <div>
-                <dt class="text-sm font-medium text-gray-500">Confianza</dt>
-                <dd class="mt-1 text-sm text-gray-900">{{ (currentJob.confidenceScore * 100).toFixed(1) }}%</dd>
-              </div>
-            }
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Creado</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.createdAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Actualizado</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.updatedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
-            </div>
-            @if (currentJob.processingStartedAt) {
-              <div>
-                <dt class="text-sm font-medium text-gray-500">Inicio de procesamiento</dt>
-                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.processingStartedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
-              </div>
-            }
-            @if (currentJob.processingCompletedAt) {
-              <div>
-                <dt class="text-sm font-medium text-gray-500">Completado</dt>
-                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.processingCompletedAt | date : 'dd/MM/yyyy HH:mm' }}</dd>
-              </div>
-            }
-          </dl>
-        </div>
-      </div>
-    </div>
   }
 </div>
 
@@ -387,7 +334,7 @@
   (closed)="onCloseCancelModal()"
 >
   <p class="text-gray-700">
-    Esta acción cancelará el procesamiento pendiente. Si Speechmatics termina después, el backend conservará el estado cancelado.
+    El trabajo quedará marcado como cancelado en tu listado.
   </p>
   <div modal-footer class="flex gap-3">
     <app-button variant="secondary" (clicked)="onCloseCancelModal()">Cerrar</app-button>

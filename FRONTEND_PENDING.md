@@ -22,7 +22,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 ### Detalle · revisión del 30 de noviembre de 2026
 
 1. **Guardado.** El campo de palabra indica si hay una corrección pendiente. Guardar incluye el texto del campo. Enter aplica la palabra y el autoguardado respeta la preferencia del usuario. Validar en teléfono con el teclado abierto y una conexión interrumpida.
-2. **Organización pendiente.** Acercar estado y acciones al título, reunir los metadatos en Detalles del archivo y dar acceso directo a Transcripción, Resumen y Traducciones. Conservar la posición de lectura al cambiar de sección.
+2. **Organización implementada.** El encabezado reúne estado, título y acciones del trabajo. Detalles del archivo contiene los metadatos y la eliminación. Debajo del reproductor se puede abrir Transcripción, Resumen o Traducciones cuando corresponda. Las traducciones conservan sus segmentos y se consultan por idioma. En la prueba final, verificar el retorno al pasaje de lectura con una entrevista larga mientras sigue sonando el audio.
 3. **Edición y escucha pendientes.** Probar la inserción antes o después dentro de la frase, incluida la primera palabra. Evaluar un reproductor compacto al salir de vista y una acción independiente para volver al instante que está sonando.
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
