@@ -2,7 +2,7 @@
   min-width: 0;
   padding: clamp(1rem, 3vw, 2rem);
 }
-.result-commands, .command-group, .passage-meta, .transport-controls, .edit-actions {
+.result-commands, .command-group, .passage-meta, .transport-controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -29,7 +29,6 @@
   .passage-text .spoken { outline: 2px solid Highlight; }
 }
 .selected { outline: 2px solid #6366f1; }
-.correction { margin-top: .75rem; border-inline-start: 3px solid #6366f1; background: #f5f7ff; padding: .8rem; }
 .word-input {
   display: inline-block;
   min-width: 3ch; max-width: 100%; margin-inline: .1em; padding-inline: .25em;
@@ -42,7 +41,6 @@
   padding: .35rem .65rem max(.35rem, env(safe-area-inset-bottom));
   border-top: 1px solid #cbd5e1; background: white; font-size: .875rem;
 }
-.edit-actions { margin-top: .5rem; }
 .transport { padding: .65rem 1rem; border: 1px solid #cbd5e1; border-radius: .75rem; background: white; box-shadow: 0 2px 12px #0f172a16; }
 .transport video { width: 100%; max-height: 25vh; background: black; }
 .transport-controls { font-size: .875rem; }

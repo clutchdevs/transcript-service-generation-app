@@ -192,9 +192,10 @@
                 @if (activeSection() === 'Transcripción' && hasTranscript()) {
                   <div class="command-group">
                     @if (hasCorrections()) {
-                      <div class="hidden md:flex" role="group" aria-label="Versión de la transcripción">
-                        <app-button size="sm" [variant]="transcriptMode() === 'original' ? 'secondary' : 'ghost'" [ariaPressed]="transcriptMode() === 'original'" (clicked)="setTranscriptMode('original')">Original</app-button>
-                        <app-button size="sm" [variant]="transcriptMode() === 'corrected' ? 'secondary' : 'ghost'" [ariaPressed]="transcriptMode() === 'corrected'" (clicked)="setTranscriptMode('corrected')">Corregida</app-button>
+                      <div class="hidden rounded-md border border-slate-200 bg-slate-100 p-0.5 md:flex" role="group" aria-label="Versión de la transcripción">
+                        @for (version of transcriptVersions; track version.mode) {
+                          <app-button size="sm" variant="ghost" customClasses="!rounded-sm !py-1.5 aria-pressed:!bg-white aria-pressed:!text-indigo-800 aria-pressed:shadow-sm" [ariaPressed]="transcriptMode() === version.mode" (clicked)="setTranscriptMode(version.mode)">{{ version.label }}</app-button>
+                        }
                       </div>
                       <select class="result-select md:hidden" aria-label="Versión de la transcripción" [value]="transcriptMode()" (change)="setTranscriptMode($any($event.target).value)">
                         <option value="original">Original</option>
@@ -202,7 +203,7 @@
                       </select>
                     }
                     @if (editedTranscriptResults().length) {
-                      <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode('edited')">Editar</app-button>
+                      <app-button size="sm" variant="secondary" customClasses="!rounded-md !bg-indigo-50 !text-indigo-800 border border-indigo-200 hover:!bg-indigo-100" (clicked)="setTranscriptMode('edited')">Editar</app-button>
                     }
                   </div>
                 } @else if (activeSection() === 'Traducciones' && hasTranslations()) {
@@ -215,9 +216,9 @@
                   }
                 }
                 @if (resultExport().text) {
-                  <div class="command-group">
-                    <app-button variant="ghost" size="sm" (clicked)="copyResult()">Copiar</app-button>
-                    <app-button variant="ghost" size="sm" (clicked)="downloadResult()">Descargar .txt</app-button>
+                  <div class="flex divide-x divide-slate-200 rounded-md border border-slate-300" role="group" aria-label="Exportar resultado">
+                    <app-button variant="ghost" size="sm" customClasses="!rounded-none !text-slate-700" (clicked)="copyResult()">Copiar</app-button>
+                    <app-button variant="ghost" size="sm" customClasses="!rounded-none !text-slate-700" (clicked)="downloadResult()">Descargar .txt</app-button>
                   </div>
                 }
               }
@@ -257,36 +258,44 @@
                 }</p>
                 @let idx = editingTokenIndex();
                 @if (idx !== null && idx >= paragraph.words[0].index && idx <= paragraph.words[paragraph.words.length - 1].index) {
-                  <div class="correction">
-                    @if (editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                      <div class="flex flex-wrap gap-1">
-                        <app-button size="sm" [disabled]="!editingTokenValue().trim()" (clicked)="finishWord(true)">{{ insertionSide() ? 'Agregar palabra' : 'Aplicar cambio' }}</app-button>
-                        <app-button size="sm" variant="ghost" (clicked)="finishWord(false)">Cancelar</app-button>
-                      </div>
-                    }
-                    <div class="edit-actions">
-                      <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
-                      @if (!insertionSide() && editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'before')">Agregar antes</app-button>
-                        <app-button variant="ghost" size="sm" (clicked)="openInsertion(idx, 'after')">Agregar después</app-button>
-                      }
-                      <ng-template #wordManagement>
-                        <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
-                        <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
-                        @if (!insertionSide() && editedTranscriptResults()[idx].edit?.status !== 'deleted') {
-                          <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
+                  <div class="correction mt-3 max-w-prose rounded-lg border border-indigo-200 bg-slate-50 p-1.5 sm:p-2" role="group" aria-label="Acciones de la palabra seleccionada">
+                    @let deleted = editedTranscriptResults()[idx].edit?.status === 'deleted';
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                      <app-button size="sm" variant="secondary" customClasses="!rounded-md !bg-white border border-slate-300 !px-2 !text-xs sm:!text-sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
+                      <div class="flex flex-wrap items-center gap-1">
+                        @if (!deleted) {
+                          <app-button size="sm" [disabled]="!editingTokenValue().trim()" customClasses="!rounded-md !bg-indigo-100 !bg-none !text-indigo-900 !shadow-none !px-2 !text-xs hover:!bg-indigo-200 sm:!text-sm" (clicked)="finishWord(true)">{{ insertionSide() ? 'Agregar palabra' : 'Aplicar cambio' }}</app-button>
                         }
-                        @if (!insertionSide() && editedTranscriptResults()[idx].edit) {
-                          <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
-                        }
-                      </ng-template>
-                      <div class="hidden flex-wrap md:flex">
-                        <ng-container [ngTemplateOutlet]="wordManagement" />
+                        <app-button size="sm" variant="ghost" customClasses="!rounded-md !px-1.5 !text-xs sm:!text-sm" (clicked)="finishWord(false)">{{ deleted ? 'Cerrar' : 'Cancelar' }}</app-button>
                       </div>
-                      <details class="w-full text-sm md:hidden">
-                        <summary class="cursor-pointer py-2">Más acciones de palabra</summary>
-                        <div class="flex flex-wrap">
-                          <ng-container [ngTemplateOutlet]="wordManagement" />
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-start gap-1.5 border-t border-slate-200 pt-2">
+                      <div class="min-w-0">
+                        @if (!insertionSide() && !deleted) {
+                          <div class="flex divide-x divide-slate-200 rounded-md border border-slate-300 bg-white" role="group" aria-label="Insertar una palabra">
+                            <app-button size="sm" variant="ghost" customClasses="!rounded-none !px-1.5 !text-xs sm:!px-2" (clicked)="openInsertion(idx, 'before')">Agregar antes</app-button>
+                            <app-button size="sm" variant="ghost" customClasses="!rounded-none !px-1.5 !text-xs sm:!px-2" (clicked)="openInsertion(idx, 'after')">Agregar después</app-button>
+                          </div>
+                        }
+                      </div>
+                      <details #wordOptions class="word-options group ms-auto open:basis-full" (keydown.escape)="wordOptions.open = false; wordOptionsToggle.focus()">
+                        <summary #wordOptionsToggle class="ms-auto flex min-h-8 w-fit cursor-pointer list-none items-center gap-2 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-600 [&::-webkit-details-marker]:hidden">
+                          Más<span class="sr-only"> acciones de palabra</span>
+                          <span aria-hidden="true" class="-mt-0.5 size-1.5 rotate-45 border-r border-b border-current group-open:mt-0.5 group-open:rotate-225"></span>
+                        </summary>
+                        <div class="mt-1.5 flex flex-wrap justify-between gap-1 rounded-md border border-slate-200 bg-white p-1">
+                          <div class="flex flex-wrap gap-1">
+                            <app-button variant="ghost" size="sm" [disabled]="idx === 0" (clicked)="moveWord(-1)">Anterior</app-button>
+                            <app-button variant="ghost" size="sm" [disabled]="idx === editedTranscriptResults().length - 1" (clicked)="moveWord(1)">Siguiente</app-button>
+                          </div>
+                          <div class="flex flex-wrap gap-1">
+                            @if (!insertionSide() && !deleted) {
+                              <app-button variant="ghost" size="sm" customClasses="!text-red-700 hover:!bg-red-50" (clicked)="cancelTokenEdit(); deleteToken(idx)">Eliminar</app-button>
+                            }
+                            @if (!insertionSide() && editedTranscriptResults()[idx].edit) {
+                              <app-button variant="ghost" size="sm" (clicked)="cancelTokenEdit(); restoreToken(idx)">Restaurar palabra</app-button>
+                            }
+                          </div>
                         </div>
                       </details>
                     </div>

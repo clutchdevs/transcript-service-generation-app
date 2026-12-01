@@ -75,6 +75,10 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly editingTokenValue = signal('');
   readonly showDeletedTokens = signal(false);
   readonly transcriptMode = signal<'original' | 'corrected' | 'edited'>('original');
+  readonly transcriptVersions = [
+    { mode: 'original', label: 'Original' },
+    { mode: 'corrected', label: 'Corregida' },
+  ] as const;
   readonly saveStatus = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
   readonly lastSavedAt = signal<number | null>(null);
   readonly isLoading = signal(false);
