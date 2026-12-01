@@ -558,14 +558,11 @@ describe('TranscriptionDetail', () => {
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Guardar cambios') as HTMLButtonElement;
     expect(saveButtonBeforeRestore.disabled).toBe(false);
 
-    const menu = fixture.nativeElement.querySelector('.result-commands .document-actions') as HTMLDetailsElement;
-    (menu.querySelector('summary') as HTMLElement).click();
-    expect(menu.open).toBe(true);
-    const restoreAction = Array.from(menu.querySelectorAll('button'))
-      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Restaurar toda la transcripción') as HTMLButtonElement;
+    const restoreAction = Array.from(fixture.nativeElement.querySelectorAll('.result-commands button'))
+      .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Restaurar original…') as HTMLButtonElement;
     restoreAction.click();
     fixture.detectChanges();
-    expect(menu.open).toBe(false);
+    expect(component.restoreOpen()).toBe(true);
     expect(component.hasCorrections()).toBe(true);
     const restoreButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Restaurar original') as HTMLButtonElement;
