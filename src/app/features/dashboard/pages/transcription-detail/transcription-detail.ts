@@ -117,6 +117,24 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private readonly sectionChoice = signal<ResultSection>('Transcripción');
   readonly activeSection = computed(() => this.resultSections().includes(this.sectionChoice())
     ? this.sectionChoice() : 'Transcripción');
+  readonly editingDocument = computed(() => this.activeSection() === 'Transcripción' && this.transcriptMode() === 'edited');
+  readonly resultExport = computed(() => {
+    switch (this.activeSection()) {
+      case 'Resumen':
+        return { label: 'Resumen', text: this.summaryContent(), suffix: '-resumen' };
+      case 'Traducciones': {
+        const code = this.translationLanguage();
+        const segments = this.translationsMap()[code] ?? [];
+        return {
+          label: code ? 'Traducción · ' + this.getLanguageName(code) : 'Traducciones',
+          text: segments.map(segment => segment.content).filter(content => content?.trim()).join('\n\n'),
+          suffix: '-traduccion-' + code,
+        };
+      }
+      case 'Transcripción':
+        return { label: this.transcriptVersionLabel(), text: this.activeTranscript(), suffix: '' };
+    }
+  });
   private readonly readingPositions = new Map<ResultSection, number>();
   @ViewChild('resultNav') private resultNav?: ElementRef<HTMLElement>;
   readonly playbackTranscriptResults = computed(() => this.transcriptMode() !== 'original'
@@ -656,31 +674,26 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     return this.transcriptionsService.getLanguageName(languageCode);
   }
 
-  copyTranscript(): void {
-    const transcriptText = this.activeTranscript();
-    if (transcriptText) {
-      const label = this.transcriptVersionLabel();
-      navigator.clipboard.writeText(transcriptText).then(() => {
-        this.toast.success(`${label} copiada.`);
-      }).catch(err => {
-        console.error('Error al copiar:', err);
-        this.toast.error('No pudimos copiar el texto. Intenta de nuevo.');
-      });
-      return;
+  async copyResult(): Promise<void> {
+    const { label, text } = this.resultExport();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast.success(label === 'Resumen' ? 'Resumen copiado.' : `${label} copiada.`);
+    } catch {
+      this.toast.error('No pudimos copiar el texto. Intentá de nuevo.');
     }
-
-    this.toast.info('Aún no hay texto disponible para copiar.');
   }
 
-  downloadTranscript(): void {
-    const transcriptText = this.activeTranscript();
+  downloadResult(): void {
+    const { text, suffix } = this.resultExport();
     const job = this.job();
-    if (transcriptText && job) {
-      const blob = new Blob([transcriptText], { type: 'text/plain' });
+    if (text && job) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${job.title || job.originalFilename || 'transcripcion'}.txt`;
+      a.download = `${job.title || job.originalFilename || 'transcripcion'}${suffix}.txt`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -689,7 +702,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       return;
     }
 
-    this.toast.info('Aún no hay una transcripción lista para descargar.');
+    this.toast.info('Aún no hay texto disponible para descargar.');
   }
 
   /**

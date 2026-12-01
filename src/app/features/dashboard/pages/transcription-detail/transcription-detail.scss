@@ -10,6 +10,8 @@
 }
 .reader-head { justify-content: space-between; gap: 1rem; }
 .reader-head h3 { font-size: 1.2rem; font-weight: 650; color: #172554; }
+.editing { border-top: 3px solid #4f46e5; }
+.editing .save-line { background: #f8fafc; padding-inline: .65rem; }
 .reader-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; padding-top: .75rem; border-top: 1px solid #e5e7eb; }
 .editor-hint { margin-top: .75rem; font-size: .9rem; color: #475569; }
 .save-line {
