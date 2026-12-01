@@ -100,6 +100,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   // Computed signals
   readonly hasTranscript = computed(() => !!this.transcript() && this.transcript().length > 0);
   readonly activeTranscript = computed(() => this.transcriptMode() !== 'original' ? this.editedTranscript() : this.transcript());
+  readonly transcriptVersionLabel = computed(() => this.transcriptMode() === 'original' || !this.hasCorrections()
+    ? 'Transcripción original' : 'Transcripción corregida');
   readonly hasSummary = computed(() => this.summaryContent().trim().length > 0);
   readonly translationLanguageCodes = computed(() => Object.keys(this.translationsMap()));
   readonly hasTranslations = computed(() => this.translationLanguageCodes().length > 0);
@@ -657,8 +659,9 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   copyTranscript(): void {
     const transcriptText = this.activeTranscript();
     if (transcriptText) {
+      const label = this.transcriptVersionLabel();
       navigator.clipboard.writeText(transcriptText).then(() => {
-        this.toast.success('Texto copiado al portapapeles.');
+        this.toast.success(`${label} copiada.`);
       }).catch(err => {
         console.error('Error al copiar:', err);
         this.toast.error('No pudimos copiar el texto. Intenta de nuevo.');

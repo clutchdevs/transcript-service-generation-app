@@ -160,7 +160,7 @@
         <div [hidden]="activeSection() !== 'Transcripción'" class="reader bg-white shadow rounded-lg">
           @if (hasTranscript()) {
             <header class="reader-head">
-              <h3>{{ transcriptMode() === 'original' || !hasCorrections() ? 'Transcripción original' : 'Transcripción corregida' }}</h3>
+              <h3>{{ transcriptVersionLabel() }}</h3>
               <div class="flex flex-wrap items-center gap-2">
                 @if (editedTranscriptResults().length) {
                   <app-button size="sm" (clicked)="setTranscriptMode(transcriptMode() === 'edited' ? 'corrected' : 'edited')">
@@ -173,6 +173,10 @@
                   </app-button>
                 }
 
+              </div>
+              <div class="flex w-full flex-wrap gap-2 md:w-auto">
+                <app-button variant="ghost" size="sm" (clicked)="copyTranscript()">Copiar</app-button>
+                <app-button variant="ghost" size="sm" (clicked)="downloadTranscript()">Descargar .txt</app-button>
               </div>
             </header>
             @if (transcriptMode() === 'edited') {
@@ -238,14 +242,12 @@
                 }
               </section>
             } @empty { <p class="passage-text whitespace-pre-wrap">{{ activeTranscript() }}</p> }
-            <footer class="reader-tools">
-              <app-button variant="ghost" size="sm" (clicked)="copyTranscript()">Copiar texto</app-button>
-              <app-button variant="ghost" size="sm" (clicked)="downloadTranscript()">Descargar texto</app-button>
-              @if (transcriptMode() === 'edited' && hasCorrections()) {
+            @if (transcriptMode() === 'edited' && hasCorrections()) {
+              <footer class="reader-tools">
                 <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
                 <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
-              }
-            </footer>
+              </footer>
+            }
           } @else if (isPending()) {
             <div class="text-center py-8 text-gray-500">
               <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
