@@ -12,7 +12,15 @@
 .reader-head h3 { font-size: 1.2rem; font-weight: 650; color: #172554; }
 .reader-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; padding-top: .75rem; border-top: 1px solid #e5e7eb; }
 .editor-hint { margin-top: .75rem; font-size: .9rem; color: #475569; }
-.save-line { margin-top: .8rem; }
+.save-line {
+  position: sticky;
+  top: 4rem;
+  z-index: 1;
+  margin-top: .8rem;
+  padding-block: .5rem;
+  background: white;
+  border-bottom: 1px solid #e5e7eb;
+}
 .passage { border-top: 1px solid #e5e7eb; margin-top: 1.25rem; padding-top: 1rem; scroll-margin-block: 4rem 10rem; }
 .passage-meta { color: #475569; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .passage-text { max-width: 68ch; line-height: 1.9; color: #1f2937; overflow-wrap: anywhere; }

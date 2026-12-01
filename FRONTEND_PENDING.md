@@ -19,6 +19,12 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 ## Roadmap split
 
+### Detalle · revisión del 30 de noviembre de 2026
+
+1. **Guardado.** El campo de palabra indica si hay una corrección pendiente. Guardar incluye el texto del campo. Enter aplica la palabra y el autoguardado respeta la preferencia del usuario. Validar en teléfono con el teclado abierto y una conexión interrumpida.
+2. **Organización pendiente.** Acercar estado y acciones al título, reunir los metadatos en Detalles del archivo y dar acceso directo a Transcripción, Resumen y Traducciones. Conservar la posición de lectura al cambiar de sección.
+3. **Edición y escucha pendientes.** Probar la inserción antes o después dentro de la frase, incluida la primera palabra. Evaluar un reproductor compacto al salir de vista y una acción independiente para volver al instante que está sonando.
+
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
 1. **Duración de archivos (FE-MD-002).** Presentación resuelta en frontend. Validar con un MP4 histórico de producción y seguir BE-109 con César.

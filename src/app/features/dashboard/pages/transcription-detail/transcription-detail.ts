@@ -145,8 +145,16 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     });
   });
   readonly hasUnsavedChanges = computed(() => serializeTranscriptResults(this.editedTranscriptResults()) !== this.savedEditedTranscriptSnapshot());
-  readonly canSaveEdits = computed(() => this.hasUnsavedChanges() && this.saveStatus() !== 'saving');
+  readonly hasWordDraft = computed(() => {
+    const index = this.editingTokenIndex();
+    return index !== null && this.editingTokenValue().trim() !== getResultContent(this.editedTranscriptResults()[index]);
+  });
+  readonly canSaveEdits = computed(() => this.saveStatus() !== 'saving' &&
+    (this.hasWordDraft() ? !!this.editingTokenValue().trim() : this.hasUnsavedChanges()));
   readonly saveStatusMessage = computed(() => {
+    if (this.hasWordDraft() && this.saveStatus() !== 'error') {
+      return this.editingTokenValue().trim() ? 'Corrección sin guardar' : 'Escribí una palabra o elegí Eliminar';
+    }
     switch (this.saveStatus()) {
       case 'saving':
         return 'Guardando...';
@@ -168,7 +176,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       return `${base} bg-amber-100 text-amber-800`;
     }
 
-    if (this.saveStatus() === 'saved') {
+    if (this.saveStatus() === 'saved' && !this.hasWordDraft()) {
       return `${base} bg-green-100 text-green-800`;
     }
 
@@ -176,7 +184,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       return `${base} bg-red-100 text-red-800`;
     }
 
-    if (this.hasUnsavedChanges()) {
+    if (this.hasUnsavedChanges() || this.hasWordDraft()) {
       return `${base} bg-blue-100 text-blue-800`;
     }
 
@@ -328,9 +336,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   hasPendingWork(): boolean {
-    const index = this.editingTokenIndex();
-    return !!this.job() && (this.hasUnsavedChanges() || this.saveStatus() === 'saving' ||
-      (index !== null && this.editingTokenValue() !== getResultContent(this.editedTranscriptResults()[index])));
+    return !!this.job() && (this.hasUnsavedChanges() || this.hasWordDraft() || this.saveStatus() === 'saving' ||
+      (this.insertionIndex() !== null && !!this.insertionText().trim()));
   }
 
   beforeUnload(event: BeforeUnloadEvent): void {
@@ -351,20 +358,22 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   async saveAndLeave(): Promise<void> {
-    this.commitTokenEdit();
-    if (this.hasUnsavedChanges()) await this.saveEditsManually();
+    if (this.insertionIndex() !== null) this.confirmInsertion();
+    await this.saveEditsManually();
     if (!this.hasPendingWork()) this.finishLeave(true);
   }
 
   async saveEditsManually(): Promise<void> {
     if (!this.canSaveEdits()) return;
+    if (this.hasWordDraft()) this.commitTokenEdit();
+    if (!this.hasUnsavedChanges()) return;
     this.clearAutosaveTimeout();
     const session = this.editorSession;
     const saved = await this.persistEditedTranscript();
     if (session !== this.editorSession) return;
     if (!saved) {
       this.toast.error('No se pudieron guardar los cambios.');
-    } else if (!this.hasUnsavedChanges()) {
+    } else if (!this.hasPendingWork()) {
       this.toast.success('Cambios guardados.');
     }
   }
@@ -757,7 +766,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   private async persistEditedTranscript(): Promise<boolean> {
     const job = this.job();
-    if (!job || !this.canSaveEdits()) return false;
+    if (!job || !this.hasUnsavedChanges() || this.saveStatus() === 'saving') return false;
 
     const session = this.editorSession;
     const results = this.editedTranscriptResults();
@@ -777,7 +786,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     } finally {
       // An edit's debounce may expire while the preceding request is still running.
       if (session === this.editorSession && this.editorDefaults.autosaveEnabled &&
-          this.autosaveTimeout === null && results !== this.editedTranscriptResults() && this.canSaveEdits()) {
+          this.autosaveTimeout === null && results !== this.editedTranscriptResults() && this.hasUnsavedChanges()) {
         void this.persistEditedTranscript();
       }
     }

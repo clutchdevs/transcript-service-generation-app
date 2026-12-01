@@ -109,8 +109,8 @@
             @if (transcriptMode() === 'edited' || hasUnsavedChanges() || saveStatus() === 'error') {
               <div class="save-line">
                 <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
-                @if (lastSavedRelative() && saveStatus() !== 'saving') { <small>Último guardado {{ lastSavedRelative() }}</small> }
-                <app-button size="sm" variant="secondary" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">Guardar cambios</app-button>
+                @if (lastSavedRelative() && saveStatus() === 'saved' && !hasWordDraft()) { <small>Último guardado {{ lastSavedRelative() }}</small> }
+                <app-button size="sm" variant="secondary" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">{{ saveStatus() === 'error' ? 'Reintentar guardado' : 'Guardar cambios' }}</app-button>
               </div>
             }
           }
@@ -456,6 +456,6 @@
   <div modal-footer class="flex flex-wrap gap-2">
     <app-button variant="ghost" (clicked)="finishLeave(false)">Seguir editando</app-button>
     <app-button variant="secondary" [disabled]="saveStatus() === 'saving'" (clicked)="finishLeave(true)">Salir sin guardar</app-button>
-    <app-button [loading]="saveStatus() === 'saving'" (clicked)="saveAndLeave()">Guardar y salir</app-button>
+    <app-button [loading]="saveStatus() === 'saving'" [disabled]="hasWordDraft() && !editingTokenValue().trim()" (clicked)="saveAndLeave()">Guardar y salir</app-button>
   </div>
 </app-modal>

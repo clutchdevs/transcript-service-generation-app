@@ -354,6 +354,24 @@ describe('TranscriptionDetail', () => {
     expect(secondComponent.saveStatus()).toBe('idle');
   });
 
+  it('saves the word being typed and keeps a newer draft pending when the request finishes', async () => {
+    let acknowledge!: () => void;
+    transcriptionsMock.saveEditedTranscript.mockImplementationOnce(() => new Promise<void>(resolve => acknowledge = resolve));
+    component.setTranscriptMode('edited');
+    component.startTokenEdit(0);
+    component.editingTokenValue.set('Primera');
+    expect(component.saveStatusMessage()).toBe('Corrección sin guardar');
+    expect(component.canSaveEdits()).toBe(true);
+    const saving = component.saveEditsManually();
+    expect(component.editedTranscript()).toBe('Primera inicial.');
+    component.startTokenEdit(1);
+    component.editingTokenValue.set('segunda');
+    acknowledge();
+    await saving;
+    expect(component.saveStatusMessage()).toBe('Corrección sin guardar');
+    expect(component.canSaveEdits()).toBe(true);
+  });
+
   it('should disable manual save when there are no changes', () => {
     const editableButton = Array.from(fixture.nativeElement.querySelectorAll('button'))
       .find((btn: HTMLButtonElement) => btn.textContent?.trim() === 'Editar transcripción') as HTMLButtonElement;
