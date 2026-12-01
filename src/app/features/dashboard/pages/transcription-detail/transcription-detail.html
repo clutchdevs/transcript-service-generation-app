@@ -168,18 +168,21 @@
                 <div class="command-group">
                   <app-button size="sm" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">{{ saveStatus() === 'error' ? 'Reintentar' : 'Guardar cambios' }}</app-button>
                   @if (editingDocument()) {
-                    <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode('corrected')">Volver a lectura</app-button>
+                    <app-button size="sm" variant="secondary" customClasses="border border-slate-300" (clicked)="setTranscriptMode('corrected')">Volver a lectura</app-button>
                   }
                 </div>
                 @if (editingDocument() && hasCorrections()) {
                   <div class="command-group">
                     @if (hasDeletedWords()) {
-                      <app-button size="sm" variant="ghost" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
+                      <app-button size="sm" variant="secondary" customClasses="border border-slate-300" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
                     }
-                    <details #documentActions class="document-actions md:relative">
-                      <summary #documentActionsToggle class="cursor-pointer px-2 py-2">Acciones del documento</summary>
-                      <div class="absolute end-4 z-10 w-max max-w-[calc(100vw-3rem)] rounded-lg border border-slate-200 bg-white shadow-lg md:end-0">
-                        <app-button size="sm" variant="ghost" (clicked)="documentActions.open = false; documentActionsToggle.focus(); restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
+                    <details #documentActions class="document-actions group md:relative" (keydown.escape)="documentActions.open = false; documentActionsToggle.focus()">
+                      <summary #documentActionsToggle class="flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-300 bg-gray-100 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
+                        Acciones del documento
+                        <span aria-hidden="true" class="-mt-1 size-1.5 rotate-45 border-r border-b border-current group-open:mt-1 group-open:rotate-225"></span>
+                      </summary>
+                      <div class="absolute end-4 z-10 mt-1 w-max max-w-[calc(100vw-3rem)] rounded-lg border border-slate-200 bg-white p-1 shadow-lg md:end-0">
+                        <app-button size="sm" variant="ghost" customClasses="!text-red-700 hover:!bg-red-50" (clicked)="documentActions.open = false; documentActionsToggle.focus(); restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
                       </div>
                     </details>
                   </div>
