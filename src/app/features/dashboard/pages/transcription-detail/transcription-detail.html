@@ -150,56 +150,61 @@
             }
           </section>
         }
-        @if (resultSections().length > 1) {
-          <nav #resultNav class="result-nav" aria-label="Secciones del resultado">
-            @for (section of resultSections(); track section) {
-              <button type="button" [attr.aria-pressed]="activeSection() === section" (click)="showSection(section)">{{ section }}</button>
-            }
-          </nav>
-        }
-        <div class="reader rounded-lg bg-white shadow" [class.editing]="editingDocument()">
-          @if (hasTranscript() || activeSection() !== 'Transcripción') {
-            <header class="reader-head border-b border-slate-200 pb-4">
-              <div class="flex flex-wrap items-center gap-2">
-                <h3>{{ editingDocument() ? 'Editor de transcripción' : resultExport().label }}</h3>
-                @if (activeSection() === 'Transcripción') {
-                  @if (editedTranscriptResults().length) {
-                    <app-button size="sm" (clicked)="setTranscriptMode(editingDocument() ? 'corrected' : 'edited')">{{ editingDocument() ? 'Volver a lectura' : 'Editar transcripción' }}</app-button>
-                  }
-                  @if (hasCorrections()) {
-                    <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode(transcriptMode() === 'original' ? 'corrected' : 'original')">{{ transcriptMode() === 'original' ? 'Ver corregida' : 'Ver original' }}</app-button>
-                  }
-                } @else if (activeSection() === 'Traducciones' && translationLanguageCodes().length > 1) {
-                  <label>Idioma
-                    <select class="rounded border p-2" [value]="translationLanguage()" (change)="languageChoice.set($any($event.target).value)">
-                      @for (code of translationLanguageCodes(); track code) { <option [value]="code">{{ getLanguageName(code) }}</option> }
-                    </select>
-                  </label>
+        @if (hasTranscript() || resultSections().length > 1) {
+          <div #resultNav class="result-header">
+            @if (resultSections().length > 1) {
+              <nav class="result-nav" aria-label="Secciones del resultado">
+                @for (section of resultSections(); track section) {
+                  <button type="button" [attr.aria-pressed]="activeSection() === section" (click)="showSection(section)">{{ section }}</button>
                 }
-              </div>
-              @if (resultExport().text) {
-                <div class="flex w-full flex-wrap gap-2 md:w-auto">
-                  <app-button variant="ghost" size="sm" (clicked)="copyResult()">Copiar</app-button>
-                  <app-button variant="ghost" size="sm" (clicked)="downloadResult()">Descargar .txt</app-button>
+              </nav>
+            }
+            <div class="result-commands" [class.editing-commands]="editingDocument()" role="group" [attr.aria-label]="editingDocument() ? 'Herramientas de edición' : 'Acciones del resultado'">
+              @if (editingDocument() || (activeSection() === 'Transcripción' && (hasUnsavedChanges() || saveStatus() === 'error' || saveStatus() === 'saving'))) {
+                <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
+                <div class="command-group">
+                  <app-button size="sm" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">{{ saveStatus() === 'error' ? 'Reintentar' : 'Guardar cambios' }}</app-button>
+                  @if (editingDocument()) {
+                    <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode('corrected')">Volver a lectura</app-button>
+                  }
                 </div>
               }
-            </header>
-          }
-          <div class="transcript-body" [hidden]="activeSection() !== 'Transcripción'">
-          @if (hasTranscript()) {
-            @if (transcriptMode() === 'edited') {
-              <p class="editor-hint">Seleccioná una palabra para cambiarla, eliminarla o agregar otra antes o después.</p>
-            }
-            @if (transcriptMode() === 'edited' || hasUnsavedChanges() || saveStatus() === 'error') {
-              <div class="save-line" role="group" aria-label="Herramientas de edición">
-                <span role="status" [class]="saveStatusBadgeClasses()">{{ saveStatusMessage() || (hasUnsavedChanges() ? 'Cambios sin guardar' : 'Sin cambios pendientes') }}</span>
-                @if (lastSavedRelative() && saveStatus() === 'saved' && !hasWordDraft()) { <small>Último guardado {{ lastSavedRelative() }}</small> }
-                <app-button size="sm" variant="secondary" [disabled]="!canSaveEdits()" (clicked)="saveEditsManually()">{{ saveStatus() === 'error' ? 'Reintentar guardado' : 'Guardar cambios' }}</app-button>
-                @if (editingDocument() && hasCorrections()) {
-                  <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
+              @if (!editingDocument()) {
+                @if (activeSection() === 'Transcripción' && hasTranscript()) {
+                  <div class="command-group">
+                    @if (hasCorrections()) {
+                      <select class="result-select" aria-label="Versión de la transcripción" [value]="transcriptMode()" (change)="setTranscriptMode($any($event.target).value)">
+                        <option value="original">Original</option>
+                        <option value="corrected">Corregida</option>
+                      </select>
+                    }
+                    @if (editedTranscriptResults().length) {
+                      <app-button size="sm" (clicked)="setTranscriptMode('edited')">Editar transcripción</app-button>
+                    }
+                  </div>
+                } @else if (activeSection() === 'Traducciones' && hasTranslations()) {
+                  @if (translationLanguageCodes().length > 1) {
+                    <select class="result-select" aria-label="Idioma de la traducción" [value]="translationLanguage()" (change)="languageChoice.set($any($event.target).value)">
+                      @for (code of translationLanguageCodes(); track code) { <option [value]="code">{{ getLanguageName(code) }}</option> }
+                    </select>
+                  } @else {
+                    <span>{{ getLanguageName(translationLanguage()) }}</span>
+                  }
                 }
-              </div>
-            }
+                @if (resultExport().text) {
+                  <div class="command-group">
+                    <app-button variant="ghost" size="sm" (clicked)="copyResult()">Copiar</app-button>
+                    <app-button variant="ghost" size="sm" (clicked)="downloadResult()">Descargar .txt</app-button>
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        }
+        <div class="reader rounded-lg bg-white shadow">
+          <div class="transcript-body" [hidden]="activeSection() !== 'Transcripción'">
+          @if (editingDocument()) {
+            <p class="text-sm text-slate-600">Seleccioná una palabra para corregirla o insertar texto.</p>
           }
           @if (isLoadingTranscript()) {
             <p>Cargando transcripción…</p>
@@ -255,6 +260,7 @@
             } @empty { <p class="passage-text whitespace-pre-wrap">{{ activeTranscript() }}</p> }
             @if (transcriptMode() === 'edited' && hasCorrections()) {
               <footer class="reader-tools">
+                <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
                 <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
               </footer>
             }

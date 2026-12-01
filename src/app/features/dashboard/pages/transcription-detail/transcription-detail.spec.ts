@@ -197,7 +197,9 @@ describe('TranscriptionDetail', () => {
     expect(reader.componentInstance.transcriptMode()).toBe('corrected');
     const element: HTMLElement = reader.nativeElement;
     expect(element.querySelector('.passage-text')?.textContent?.trim()).toBe('Corregido');
-    Array.from(element.querySelectorAll('button')).find(b => b.textContent?.includes('Ver original'))!.click();
+    const version = element.querySelector<HTMLSelectElement>('[aria-label="Versión de la transcripción"]')!;
+    version.value = 'original';
+    version.dispatchEvent(new Event('change'));
     reader.detectChanges();
     expect(reader.componentInstance.activeTranscript()).toBe('Texto inicial.');
     expect(transcriptionsMock.saveEditedTranscript).not.toHaveBeenCalled();
@@ -521,7 +523,7 @@ describe('TranscriptionDetail', () => {
     }
   });
 
-  it('should show relative last saved label in editable mode', () => {
+  it('shows the acknowledged save time in the command bar', () => {
     jest.useFakeTimers();
 
     try {
@@ -531,10 +533,10 @@ describe('TranscriptionDetail', () => {
       component.transcriptMode.set('edited');
       component.saveStatus.set('saved');
       component.lastSavedAt.set(Date.now() - 6000);
-      component.nowTimestamp.set(Date.now());
+
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.textContent).toContain('Último guardado hace 6s');
+      expect(fixture.nativeElement.querySelector('.result-commands [role=status]').textContent).toContain('Guardado ' + new Date(Date.now() - 6000).toLocaleTimeString());
     } finally {
       jest.useRealTimers();
     }

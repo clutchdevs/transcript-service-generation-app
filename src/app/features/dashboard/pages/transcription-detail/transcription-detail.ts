@@ -46,7 +46,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private transcriptionEvents = inject(TranscriptionEventsCoordinatorService);
   private destroy$ = new Subject<void>();
   private autosaveTimeout: ReturnType<typeof setTimeout> | null = null;
-  private relativeTimeInterval: ReturnType<typeof setInterval> | null = null;
   private lastHandledRealtimeEventKey: string | null = null;
   private view = inject(ChangeDetectorRef);
   private host: ElementRef<HTMLElement> = inject(ElementRef);
@@ -78,7 +77,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly transcriptMode = signal<'original' | 'corrected' | 'edited'>('original');
   readonly saveStatus = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
   readonly lastSavedAt = signal<number | null>(null);
-  readonly nowTimestamp = signal(Date.now());
   readonly isLoading = signal(false);
   readonly isLoadingTranscript = signal(false);
   readonly error = signal<string | null>(null);
@@ -240,30 +238,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
     return `${base} bg-gray-100 text-gray-700`;
   });
-  readonly lastSavedRelative = computed(() => {
-    const lastSaved = this.lastSavedAt();
-    this.nowTimestamp();
-
-    if (!lastSaved) {
-      return '';
-    }
-
-    const seconds = Math.max(0, Math.floor((Date.now() - lastSaved) / 1000));
-    if (seconds < 5) {
-      return 'justo ahora';
-    }
-    if (seconds < 60) {
-      return `hace ${seconds}s`;
-    }
-
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) {
-      return `hace ${minutes}m`;
-    }
-
-    const hours = Math.floor(minutes / 60);
-    return `hace ${hours}h`;
-  });
   readonly isCompleted = computed(() => this.job()?.statusId === 3);
   readonly isPending = computed(() => this.job()?.statusId === 2);
   readonly hasError = computed(() => this.job()?.statusId === 4);
@@ -307,10 +281,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.relativeTimeInterval = setInterval(() => {
-      this.nowTimestamp.set(Date.now());
-    }, 1000);
-
     // Obtener el ID de la ruta
     this.route.params
       .pipe(takeUntil(this.destroy$))
@@ -354,10 +324,6 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.editorSession++;
     this.loadVersion++;
     this.clearAutosaveTimeout();
-    if (this.relativeTimeInterval) {
-      clearInterval(this.relativeTimeInterval);
-      this.relativeTimeInterval = null;
-    }
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -633,7 +599,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.sectionChoice.set(section);
     this.view.detectChanges();
     if (nav) {
-      const panel = nav.parentElement?.querySelector<HTMLElement>('.result-nav ~ div:not([hidden])');
+      const panel = nav.parentElement?.querySelector<HTMLElement>('.result-header + .reader');
       const panelTop = panel ? container.scrollTop + panel.getBoundingClientRect().top -
         container.getBoundingClientRect().top - nav.offsetHeight : 0;
       container.scrollTop = this.readingPositions.get(section) ?? Math.min(position, Math.max(0, panelTop));
