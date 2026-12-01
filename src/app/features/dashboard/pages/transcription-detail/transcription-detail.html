@@ -171,6 +171,19 @@
                     <app-button size="sm" variant="ghost" (clicked)="setTranscriptMode('corrected')">Volver a lectura</app-button>
                   }
                 </div>
+                @if (editingDocument() && hasCorrections()) {
+                  <div class="command-group">
+                    @if (hasDeletedWords()) {
+                      <app-button size="sm" variant="ghost" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
+                    }
+                    <details #documentActions class="document-actions md:relative">
+                      <summary #documentActionsToggle class="cursor-pointer px-2 py-2">Acciones del documento</summary>
+                      <div class="absolute end-4 z-10 w-max max-w-[calc(100vw-3rem)] rounded-lg border border-slate-200 bg-white shadow-lg md:end-0">
+                        <app-button size="sm" variant="ghost" (clicked)="documentActions.open = false; documentActionsToggle.focus(); restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
+                      </div>
+                    </details>
+                  </div>
+                }
               }
               @if (!editingDocument() && (activeSection() !== 'Transcripción' || !showSaveControls())) {
                 @if (activeSection() === 'Transcripción' && hasTranscript()) {
@@ -278,12 +291,6 @@
                 }
               </section>
             } @empty { <p class="passage-text whitespace-pre-wrap">{{ activeTranscript() }}</p> }
-            @if (transcriptMode() === 'edited' && hasCorrections()) {
-              <footer class="reader-tools">
-                <app-button variant="ghost" size="sm" (clicked)="toggleDeletedTokens()">{{ showDeletedTokens() ? 'Ocultar eliminadas' : 'Mostrar eliminadas' }}</app-button>
-                <app-button variant="ghost" size="sm" (clicked)="restoreOpen.set(true)">Restaurar toda la transcripción</app-button>
-              </footer>
-            }
           } @else if (isPending()) {
             <div class="text-center py-8 text-gray-500">
               <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

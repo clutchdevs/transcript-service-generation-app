@@ -8,7 +8,6 @@
   flex-wrap: wrap;
   gap: .5rem;
 }
-.reader-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; padding-top: .75rem; border-top: 1px solid #e5e7eb; }
 .passage { border-top: 1px solid #e5e7eb; margin-top: 1.25rem; padding-top: 1rem; scroll-margin-block: 4rem 10rem; }
 .passage-meta { color: #475569; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .passage-text { max-width: 68ch; line-height: 1.9; color: #1f2937; overflow-wrap: anywhere; }

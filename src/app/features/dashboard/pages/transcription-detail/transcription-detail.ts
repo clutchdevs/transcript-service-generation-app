@@ -140,6 +140,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     : this.originalTranscriptResults());
   readonly hasCorrections = computed(() => this.editedTranscriptResults().some(r => r.edit) ||
     this.editedTranscript() !== this.transcript() && !!this.job()?.editedTranscript);
+  readonly hasDeletedWords = computed(() => this.editedTranscriptResults().some(isDeletedResult));
   readonly paragraphs = computed(() => {
     const paragraphs: { speaker?: string; start: number; words: { index: number; text: string; space: boolean; deleted: boolean }[] }[] = [];
     let previous: TranscriptResult | undefined;
