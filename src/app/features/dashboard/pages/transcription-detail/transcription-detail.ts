@@ -325,7 +325,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     if (!element || typeof IntersectionObserver === 'undefined') return;
     this.playerObserver = new IntersectionObserver(([entry]) => {
       this.playerOutside.set(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
-    }, { root: this.host.nativeElement.closest('main') });
+    }, { root: this.detailScroll.nativeElement });
     this.playerObserver.observe(element.nativeElement);
   }
 
@@ -606,14 +606,13 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   showSection(section: ResultSection): void {
     if (this.activeSection() === section) return;
-    const pane = this.detailScroll.nativeElement;
-    const container = getComputedStyle(pane).overflowY === 'auto' ? pane : this.host.nativeElement.closest('main');
+    const container = this.detailScroll.nativeElement;
     const nav = this.resultNav?.nativeElement;
-    const position = container?.scrollTop ?? 0;
+    const position = container.scrollTop;
     this.readingPositions.set(this.activeSection(), position);
     this.sectionChoice.set(section);
     this.view.detectChanges();
-    if (container && nav) {
+    if (nav) {
       const panel = nav.parentElement?.querySelector<HTMLElement>('.result-nav ~ div:not([hidden])');
       const panelTop = panel ? container.scrollTop + panel.getBoundingClientRect().top -
         container.getBoundingClientRect().top - nav.offsetHeight : 0;
