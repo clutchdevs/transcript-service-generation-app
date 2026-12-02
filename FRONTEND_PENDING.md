@@ -3,7 +3,7 @@
 Este board refleja el estado actual del frontend. Separar siempre estos dos conceptos:
 
 - **Job realtime events**: notificaciones de lifecycle de jobs batch via Centrifugo (`/api/realtime/token`, canal `user#<userId>`).
-- **Speechmatics Realtime**: transcripción por micrófono desde `/dashboard/realtime`. La pantalla todavía simula la sesión. El relay propuesto por frontend y la conexión directa con JWT temporal propuesta por backend siguen pendientes de acuerdo con César.
+- **Speechmatics Realtime**: transcripción por micrófono desde `/dashboard/realtime`. La pantalla usa el relay de la API. El entorno debe habilitarlo para iniciar una sesión.
 
 ## Contexto actual · 2026-11-26
 
@@ -15,7 +15,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Roles/admin no existen aun en contrato frontend. Admin aporta valor si se necesita soporte operativo/auditoria multiusuario; no es imprescindible para un MVP self-service simple.
 - Centrifugo esta implementado en frontend para eventos de jobs, pero el handshake público devolvió `101` desde ambos dominios de producción y `403` desde `http://localhost:4200`. Falta validar la publicación autenticada.
 - El polling fallback sigue siendo necesario para jobs pendientes incluso cuando Centrifugo exista, porque debe funcionar como safety net.
-- `/dashboard/realtime` simula la sesión. La captura del micrófono, la conexión WebSocket y el procesamiento de resultados reales siguen pendientes.
+- `/dashboard/realtime` consume la configuración y sesión del backend. Falta una sesión real en staging con Speechmatics.
 
 ## Roadmap split
 
@@ -27,8 +27,8 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 | **Preferencias del editor** | Se puede activar o desactivar el autoguardado. El detalle abre en lectura y la demora es de 1,5 segundos. Con autoguardado desactivado, los cambios quedan pendientes hasta guardar manualmente. La sincronización entre dispositivos corresponde a BE-601. |
 | **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. En lectura se puede escuchar desde la marca del párrafo o desde una palabra con marca de tiempo. Para el cierre queda probar audio y video reales en escritorio y móvil, incluido el salto por palabra, la selección de texto, la duración, la repetición y la edición con el teclado abierto. |
 | **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
-| **Extensión de la interfaz** | El menú de cuenta, Mi perfil, Nueva transcripción y Configuración están implementados. La pantalla de Configuración se verificó con teclado en Chrome a 320, 390 y 1280 px. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, más la sincronización de Configuración (BE-601). |
-| **Micrófono** | Acordar el contrato y el destino del WebSocket antes de integrar. La prueba de cierre requiere una sesión real que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
+| **Extensión de la interfaz** | El menú de cuenta, Mi perfil, Nueva transcripción y Configuración están implementados. La pantalla de Configuración se verificó con teclado en Chrome a 320, 390 y 1280 px. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, y la validación de Configuración entre dispositivos (BE-601). |
+| **Micrófono** | El frontend está integrado con el relay. La prueba de cierre requiere una sesión real en staging que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
@@ -37,7 +37,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
 4. **Mi perfil, Nueva transcripción y Configuración.** Verificar Mi perfil y el envío de audio y video con una cuenta de prueba. Revisar Configuración y comprobar que los valores guardados sigan aplicándose al crear transcripciones.
 5. **Editor (FE-ED-003).** Usar la prueba móvil para decidir si hay que acercar las acciones a la palabra en párrafos largos. La inserción antes y después ya está disponible. La consulta de confianza queda como mejora posterior.
-6. **Micrófono (FE-RT-004).** Acordar con César el contrato de sesión antes de integrar captura, resultados parciales y finales, cierre y recuperación.
+6. **Micrófono (FE-RT-004).** Validar captura, resultados parciales y finales, cierre y recuperación en staging con el relay habilitado.
 7. **Separación de hablantes en archivos (FE-NT-005 y BE-204).** Dejar para el final, después de los demás pendientes del roadmap.
 
 ### Cuenta · revisión del frontend del 27 de noviembre de 2026
@@ -46,15 +46,14 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 |---|---|---|
 | 1 | **Menú de cuenta · implementado el 2 de diciembre de 2026.** Se separaron avatar, identidad y flecha. El botón expone el estado del menú y hay tres acciones enfocables. | Chrome a 320, 390, 1280 y 1440 px con nombre y correo largos. Verificados apertura, foco inicial, flechas, Escape y navegación a Mi perfil y Configuración. |
 | 2 | **Mi perfil · implementado el 2 de diciembre de 2026.** Consulta el perfil y permite editar nombre y apellido mediante `GET` y `PUT /api/user/profile`. El correo se muestra como dato de consulta. | En Chrome y con API simulada se verificó a cuatro anchos que cancelar descarta el borrador, un error conserva lo escrito, el guardado actualiza el menú y los cambios persisten al reabrir. Queda la prueba autenticada en el entorno desplegado. |
-| 3 | **Configuración.** Idioma y modelo predeterminados para Nueva transcripción, y autoguardado para el editor. El guardado es local hasta que BE-601 esté disponible. | Comprobar que Nueva transcripción y el editor apliquen los valores guardados. Cuando exista la API, verificar la sincronización entre móvil y escritorio y el aislamiento entre cuentas. |
+| 3 | **Configuración.** Idioma y modelo predeterminados para Nueva transcripción, y autoguardado para el editor. El guardado usa la cuenta mediante BE-601. | Comprobar que Nueva transcripción y el editor apliquen los valores guardados. Verificar la sincronización entre móvil y escritorio y el aislamiento entre cuentas en el despliegue. |
 
 **Cambio de correo (BE-603).** Queda como flujo separado. El formulario de perfil envía solo `firstName` y `lastName`. César debe restringir el cambio directo de correo en el endpoint general de perfil.
 
-**Configuración por cuenta (BE-601) · alcance acordado el 2 de diciembre de 2026.** Pendiente integrar la lectura y el guardado de idioma, modelo y autoguardado cuando las rutas estén disponibles. Usar las preferencias del servidor si la cuenta ya las guardó. En la primera apertura, ofrecer importar estos tres campos locales con confirmación explícita. [Contrato propuesto para revisión de César](BACKEND_PENDING.md#be-601---user-settings-sync)
+**Configuración por cuenta (BE-601) · integrada el 2 de diciembre de 2026.** El frontend lee y modifica idioma, modelo y autoguardado en la API. Ofrece importar los tres valores locales solo cuando la cuenta todavía no tiene preferencias guardadas. Mientras la API aún no tenga la ruta, conserva el guardado en el navegador y lo indica en Configuración. Si la ruta existe y la consulta falla, Nueva transcripción usa valores iniciales y el editor requiere guardar manualmente. [Contrato](BACKEND_PENDING.md#be-601---user-settings-sync)
 
 ### Se puede hacer sin backend
 - `FE-MD-001`: probar en un teléfono físico la reproducción de audio y video, el paso del listado al detalle y el teclado durante la corrección.
-- `FE-RT-003`: completar panel/config local del mock de Speechmatics Realtime segun config permitida por docs/backend.
 - `FE-NT-002`: revisar edge cases restantes de payload invalido y errores de provider.
 - `FE-NT-003`: presets locales.
 - `FE-UI-001`: unificar tipos de opciones/selects.
@@ -67,11 +66,11 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - `FE-JB-002`: validar la recepción por WebSocket con un trabajo de prueba y una sesión autenticada.
 - `FE-AD-001` y `FE-AD-002`: admin/roles dependen de `BE-801` y `BE-802` si producto aprueba esa capacidad.
 - `FE-ST-005`: indicadores reales dependen de contratos/capabilities backend o acuerdo manual de estado.
-- `FE-RT-004`: acordar la arquitectura y verificar el contrato con backend antes de integrar Speechmatics Realtime (`BE-501/503/504`).
+- `FE-RT-004`: habilitar el relay y validar Speechmatics Realtime en staging (`BE-501/503/504`).
 
 ### Local ahora, backend eventualmente
-- Idioma, modelo y autoguardado se guardan en localStorage mientras se prepara BE-601.
-- El detalle guarda el transcript editado en backend como `{ editedTranscript: { results: [] } }`. Las preferencias del editor se leen desde localStorage.
+- Idioma, modelo y autoguardado se guardan en la cuenta. localStorage conserva los valores anteriores que el usuario puede importar.
+- El detalle guarda el transcript editado en backend como `{ editedTranscript: { results: [] } }`. El autoguardado lee la preferencia de la cuenta.
 - Presets pueden empezar locales y migrar a backend si se requiere multi-device.
 
 ---
@@ -204,142 +203,13 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Nota:
   - el estado activo lo maneja `routerLinkActive` en `app-sidenav-item`
 
-### FE-RT-002 - Realtime page UI scaffold with simulated connection states
-- Priority: `P0`
-- Estimate: `M`
-- Status: `Done as mock UI`
-- Implementado:
-  - estados `disconnected`, `connecting`, `live`, `reconnecting`, `error`
-  - acciones `Iniciar`, `Detener`, `Reintentar`, `Simular error`
-  - panel parcial/final simulado
-- Nota:
-  - esto no usa Centrifugo; es UI mock para Speechmatics Realtime.
-  - actualmente `src/app/features/dashboard/pages/realtime/realtime.ts` solo simula estados con `setTimeout`.
-  - no hay captura de microfono (`getUserMedia`/`AudioContext`), WebSocket Speechmatics ni SDK instalado.
+### FE-RT-002 a FE-RT-006 · Transcripción por micrófono
 
-### FE-RT-003 - Realtime config panel
-- Priority: `P1`
-- Estimate: `M`
-- Status: `Partial`
-- Backend dependency: `BE-501 sin verificar`
-- Code TODOs:
-  - `src/app/features/dashboard/pages/realtime/realtime.ts`
-- Implementado:
-  - idioma
-  - `maxDelay`
-  - parciales ON/OFF
-  - diarizacion (`none/speaker/channel`)
-- Pendiente:
-  - traer `GET /api/transcription/realtime/config` una vez y construir selectores desde `data`
-  - alinear opciones con política devuelta por config cuando esté disponible
-  - validar `maxDelay` segun docs: `0.7-4`
-  - agregar `maxDelayMode`: `flexible`/`fixed` si producto lo quiere exponer
-  - decidir si mostrar `model`: `standard`/`enhanced`; no exponer `melia-1` en MVP Realtime normal
-  - decidir si `channel_and_speaker` se expone; hoy solo hay `none/speaker/channel`
-  - no mostrar `auto`, `melia-1`, `channel_and_speaker` ni translation mientras config indique `translationSupported: false`
-  - validaciones completas de combinaciones invalidas segun Speechmatics
-  - consumir defaults de Settings
+**Integrado en frontend · 2 de diciembre de 2026.** La pantalla consulta los idiomas habilitados, pide permiso al iniciar y conecta al relay del backend con una credencial de un solo uso. El navegador envía PCM mono mediante AudioWorklet después de `RecognitionStarted`. La pantalla reemplaza el texto provisional y mantiene el texto confirmado al perder la conexión.
 
-### FE-RT-004 - Speechmatics Realtime adapter
-- Priority: `P0`
-- Estimate: `L`
-- Status: `Pendiente de verificar el relay`
-- Backend dependency: `BE-501`, `BE-504`, `BE-503`
-- Docs:
-  - Quickstart: https://docs.speechmatics.com/speech-to-text/realtime/quickstart
-  - API reference: https://docs.speechmatics.com/api-ref/realtime-transcription-websocket
-  - Input: https://docs.speechmatics.com/speech-to-text/realtime/input
-  - Output/latency: https://docs.speechmatics.com/speech-to-text/realtime/output
-- Code TODOs:
-  - `src/app/features/dashboard/pages/realtime/realtime.ts`
-- Current state:
-  - no SDK Speechmatics instalado (`@speechmatics/real-time-client`, `@speechmatics/browser-audio-input`, `@speechmatics/auth`)
-  - no adapter/service dedicado
-  - no audio capture
-  - no WebSocket real
-- Scope pendiente:
-  - crear service/adapter Angular para Speechmatics Realtime separado del componente
-  - consumir `GET /api/transcription/realtime/config`
-  - pedir sesion con `POST /api/transcription/realtime/session` cuando el usuario inicia grabacion
-  - conectar con `new WebSocket(data.wsUrl)` a nuestro backend relay, no a Speechmatics
-  - guardar `sessionId` para soporte/debug y no loguear `wsUrl`
-  - enviar `StartRecognition` con `transcription_config` y `audio_format`
-  - usar `transcriptionConfig` devuelto por backend en `/session` sin modificarlo
-  - capturar microfono con permiso del usuario
-  - enviar audio binario como `AddAudio` despues de recibir `RecognitionStarted`
-  - preferir `audio_format.type = "raw"` segun docs, con encoding/sample_rate acordados por el adapter
-  - docs permiten raw encodings `pcm_f32le`, `pcm_s16le`, `mulaw`; decidir uno y mantenerlo consistente con la captura del microfono
-  - procesar `AddPartialTranscript` y `AddTranscript` reales
-  - acumular finales y reemplazar parcial actual hasta que llegue final
-  - manejar `RecognitionStarted`, `AudioAdded`, `EndOfTranscript`, `Info`, `Warning`, `Error`
-  - manejar start/stop/retry con errores reales
-  - enviar `EndOfStream` al detener si se usa WebSocket nativo/protocolo directo
-  - proteger contra exceso de buffer (`WebSocket.bufferedAmount`) si se envia audio mas rapido que realtime
-  - aplicar guardrails de token/rate limit cuando backend entregue `BE-503`
-- Implementation options:
-  - Opcion A: instalar SDK oficial `@speechmatics/real-time-client` y capturar audio con `@speechmatics/browser-audio-input` si permite usar `wsUrl` custom del backend relay.
-  - Opcion B: WebSocket nativo + `getUserMedia`/`AudioContext`/AudioWorklet para convertir microfono a PCM raw.
-  - No usar `@speechmatics/auth` en frontend; ninguna credencial Speechmatics llega al cliente.
-- Realtime message mapping:
-  - `AddPartialTranscript`: mostrar texto parcial; no confiar en confidence de partials.
-  - `AddTranscript`: agregar final a la lista y limpiar parcial relacionado.
-  - `Error`: mover UI a `error` y mostrar `type/reason` legible.
-  - `Warning`: mostrar warning no bloqueante, especialmente translation/session/idle warnings.
-  - `Info.concurrent_session_usage`: opcional mostrar cuota/uso si viene.
-- Bloqueado por:
-  - identificar la rama o despliegue del relay. En `master` local no aparecen estas rutas y el GET público de configuración sin credenciales devolvió `404`.
+Al detener, se libera el micrófono y se espera el texto final antes de cerrar. Una reconexión manual abre una sesión nueva. Copiar y descargar usan el texto confirmado. Si la configuración responde `503`, la pantalla avisa que el micrófono aún no está habilitado en ese entorno.
 
-### FE-RT-004A - Realtime session API service
-- Priority: `P0`
-- Estimate: `S`
-- Status: `Ready`
-- Backend dependency: `BE-501 sin verificar`
-- Scope:
-  - agregar tipos para realtime config/session
-  - `getRealtimeConfig()` -> `GET /api/transcription/realtime/config`
-  - `createRealtimeSession(request)` -> `POST /api/transcription/realtime/session`
-  - manejar `400`, `401`, `429` y `Retry-After`
-  - tests de service
-
-### FE-RT-005 - Browser microphone audio pipeline
-- Priority: `P0`
-- Estimate: `M`
-- Status: `Ready after adapter decision`
-- Backend dependency: `BE-501` for real session, but audio capture can be prototyped locally
-- Why:
-  - Speechmatics Realtime recibe audio por WebSocket; para browser hay que capturar microfono y enviar chunks binarios.
-- Scope:
-  - pedir permiso con `navigator.mediaDevices.getUserMedia({ audio: true })`
-  - mostrar estados de permiso: pendiente, concedido, denegado, no soportado
-  - capturar audio raw y convertir/emitir chunks compatibles con `audio_format`
-  - definir `sample_rate` real del pipeline y enviarlo en `StartRecognition`
-  - limpiar tracks/audio context al detener o destruir componente
-  - manejar dispositivos sin microfono o navegadores sin soporte
-  - tests unitarios con mocks de `mediaDevices` donde sea viable
-- Open decision:
-  - usar `@speechmatics/browser-audio-input` o implementar pipeline propio con Web Audio API
-
-### FE-RT-006 - Realtime error/retry UX
-- Priority: `P1`
-- Estimate: `S`
-- Status: `Ready after FE-RT-004`
-- Docs behavior:
-  - Speechmatics recomienda retry con intervalo `5-10s` para `quota_exceeded` (`4005`), `job_error` (`4013`) e `internal_error` (`1011`).
-  - otros errores como `not_authorised`, `invalid_config`, `invalid_language`, `invalid_model` no deben reintentarse automaticamente sin cambiar config/token.
-- Comportamiento previsto del relay, pendiente de verificar:
-  - `4400`: `StartRecognition` fuera de policy; bug FE
-  - `4429`: limite de sesiones concurrentes
-  - `4502`: backend no pudo conectar con Speechmatics; retry con backoff
-  - `4408`: maximo 2h de sesion
-  - `4409`: 5 min sin audio
-  - `4413`: audio mas rapido de lo que se puede procesar
-  - `1006`: cierre abrupto/deploy; conservar texto final y ofrecer reanudar con session nueva
-- Scope:
-  - mapear close codes y mensajes `Error` a copy legible
-  - retry manual y retry automatico solo para casos recomendados
-  - para cualquier reconexion pedir nueva `/realtime/session`, nunca reutilizar `wsUrl`
-  - bloquear start mientras hay session activa/conectando
-  - registrar ultima razon de cierre para soporte/debug
+**Pendiente de cierre.** Habilitar el relay en staging y validar permisos, audio, texto parcial y final, detención y corte de red en móvil y escritorio con Speechmatics. [Contrato de BE-501](BACKEND_PENDING.md#be-501--sesión-y-websocket-para-el-micrófono)
 
 ### FE-RT-007 - Persist realtime session result (optional)
 - Priority: `P3`

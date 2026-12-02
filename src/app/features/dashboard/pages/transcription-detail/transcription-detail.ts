@@ -37,9 +37,13 @@ type Passage = { speaker?: string; start: number; words: PassageWord[]; firstTim
   styleUrl: './transcription-detail.scss'
 })
 export class TranscriptionDetail implements OnInit, OnDestroy {
-  private readonly autosaveEnabled = inject(AppSettingsService).load().editorDefaults.autosaveEnabled;
+  private readonly appSettings = inject(AppSettingsService);
   private editorSession = 0;
   private loadVersion = 0;
+
+  private get autosaveEnabled(): boolean {
+    return this.appSettings.load().editorDefaults.autosaveEnabled;
+  }
 
   private route = inject(ActivatedRoute);
   private transcriptionsService = inject(TranscriptionsService);

@@ -1,6 +1,10 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { ResolveFn, Routes } from '@angular/router';
 import type { TranscriptionDetail } from './pages/transcription-detail/transcription-detail';
 import { authGuard } from '../../core/guards/auth/auth.guard';
+import { AppSettingsService } from '../../core/services/app-settings/app-settings';
+
+const resolvePreferences: ResolveFn<unknown> = () => inject(AppSettingsService).refresh();
 
 export const dashboardRoutes: Routes = [
   {
@@ -16,16 +20,19 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'transcriptions/:id',
+        resolve: { preferences: resolvePreferences },
         canDeactivate: [(detail: TranscriptionDetail) => detail.canLeave()],
         loadComponent: () =>
           import('./pages/transcription-detail/transcription-detail').then(m => m.TranscriptionDetail),
       },
       {
         path: 'new',
+        resolve: { preferences: resolvePreferences },
         loadComponent: () => import('./pages/new-transcription/new-transcription').then((m) => m.NewTranscription),
       },
       {
         path: 'settings',
+        resolve: { preferences: resolvePreferences },
         loadComponent: () => import('./pages/settings/settings').then((m) => m.Settings),
       },
       {

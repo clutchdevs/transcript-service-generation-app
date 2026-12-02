@@ -8,8 +8,8 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 
 ## Decisiones actuales · 2026-11-26
 
-- **Seguimiento del 27 de noviembre de 2026.** Los videos MP4 pueden llegar con `durationSeconds: 0`. El cálculo para videos nuevos y la decisión sobre los históricos quedaron para revisión de César en BE-109. La presentación de duraciones desconocidas se sigue en FE-MD-002. [Tablero del backend](https://github.com/cedaesca/transcriptor/blob/b4a33e0/docs/BACKEND_PENDING.md#be-109--duración-de-videos-mp4) · [Tablero del frontend](FRONTEND_PENDING.md#fe-md-002--duración-desconocida-en-listado-y-detalle)
-- **Seguimiento del 2 de diciembre de 2026.** BE-107 está entregado y el frontend consume `media-url`. Quedan la verificación del almacenamiento en staging y la prueba con archivos reales. En Centrifugo queda verificar la publicación autenticada, el polling por separado, un solo aviso por transición y el origen de desarrollo `http://localhost:4200`. Para el micrófono, BE-501 conserva dos propuestas por acordar con César, relay propio o conexión directa con JWT temporal de Speechmatics.
+- **Seguimiento del 27 de noviembre de 2026.** Los videos MP4 pueden llegar con `durationSeconds: 0`. El cálculo para nuevos MP4 y MOV está integrado en el backend. La recuperación de los históricos queda pendiente en BE-109. La presentación de duraciones desconocidas se sigue en FE-MD-002. [Tablero del backend](https://github.com/cedaesca/transcriptor/blob/b4a33e0/docs/BACKEND_PENDING.md#be-109--duración-de-videos-mp4) · [Tablero del frontend](FRONTEND_PENDING.md#fe-md-002--duración-desconocida-en-listado-y-detalle)
+- **Seguimiento del 2 de diciembre de 2026.** BE-107 está entregado y el frontend consume `media-url`. Quedan la verificación del almacenamiento en staging y la prueba con archivos reales. En Centrifugo queda verificar la publicación autenticada, el polling por separado, un solo aviso por transición y el origen de desarrollo `http://localhost:4200`. El relay del micrófono (BE-501) está integrado. Queda habilitarlo y probar una sesión real en staging.
 
 - `retry failed job` queda fuera de scope por ahora. No hay valor claro ni contrato simple con Speechmatics. Si un job falla, se revisara mas adelante si conviene crear un job nuevo desde el archivo/config original, pero no se implementa endpoint retry ahora.
 - Summarization y translation de Speechmatics Batch ya fueron entregados por backend con validacion. FE ya envia configuracion opcional y renderiza `summary`, `translations` y errores si backend los devuelve.
@@ -17,7 +17,7 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 - Transcript editado persistente ya fue entregado como JSONB en `editedTranscript`. Decision actual: guardar estructura Speechmatics `results[]`, no texto plano, sin historial/version wrapper por ahora.
 - FE ya implemento editor tokenizado persistente sobre `results[]`. Backend ya documento `media-url` para reproducir audio/video original en listado y detalle, y sincronizar highlight por palabra en detalle.
 - Roles/admin aun no existen en contrato FE. Un rol admin aporta valor si el producto necesita operacion/soporte/auditoria multiusuario; no es imprescindible para el flujo self-service basico.
-- La vista actual de perfil usa el backend existente. BE-601 está planificado para sincronizar Configuración. Profile ya consume `/api/user/profile`; Settings son preferencias locales por ahora.
+- La vista actual de perfil usa el backend existente. Configuración usa `/api/user/settings` (BE-601) y Mi perfil usa `/api/user/profile`.
 
 ## Speechmatics Docs Relevantes
 
@@ -67,7 +67,7 @@ FE tambien consume auth/profile fuera de este board:
 ## No Backend Nuevo Por Ahora
 
 - `Profile`: read-only, ya usa `/api/user/profile`.
-- `Settings`: `batchDefaults`, `editorDefaults` y `realtimeDefaults` viven en localStorage.
+- `Settings`: idioma, modelo y autoguardado se leen y guardan por cuenta (BE-601).
 - Presets frontend pueden empezar locales.
 - UI primitives (`app-button`, `app-input`, `app-select`, `app-modal`, toast) no requieren backend.
 
@@ -447,140 +447,32 @@ FE tambien consume auth/profile fuera de este board:
 
 El contrato y los límites siguientes son referencias para la integración. En la copia local de `master` no se encontraron las rutas de configuración, sesión o stream. El 2026-11-26, `GET https://api.transcriptor.space/api/transcription/realtime/config` sin credenciales devolvió `404`. Falta identificar la rama o despliegue y verificar una sesión real.
 
-### BE-501 - Realtime config/session endpoints and WebSocket relay
-- Priority: `P2`
-- Status: `Propuesta de relay del frontend / arquitectura pendiente de acuerdo con backend`
-- Docs:
-  - Quickstart: https://docs.speechmatics.com/speech-to-text/realtime/quickstart
-  - Realtime API: https://docs.speechmatics.com/api-ref/realtime-transcription-websocket
-  - Temporary keys: https://docs.speechmatics.com/get-started/authentication#temporary-keys
-  - Input: https://docs.speechmatics.com/speech-to-text/realtime/input
-  - Output: https://docs.speechmatics.com/speech-to-text/realtime/output
-- Description:
-  - endpoint distinto a Centrifugo. Sirve para que `/dashboard/realtime` conecte a nuestro backend por WebSocket y el backend relaye contra Speechmatics.
-  - FE no recibe credenciales de Speechmatics ni temporary keys del proveedor.
-  - `POST /api/transcription/realtime/token` queda obsoleto y debe dar `404`.
-- Endpoints:
-  - `GET /api/transcription/realtime/config`
-  - `POST /api/transcription/realtime/session`
-  - `WS /api/transcription/realtime/stream?token=...`
-- Config response:
-```json
-{
-  "statusCode": 200,
-  "message": "OK",
-  "data": {
-    "regions": ["eu", "us"],
-    "languages": ["ar", "en", "es"],
-    "models": ["standard", "enhanced"],
-    "diarization": ["none", "speaker", "channel"],
-    "maxDelayModes": ["flexible", "fixed"],
-    "maxDelay": { "min": 0.7, "max": 4 },
-    "defaults": {
-      "region": "eu",
-      "model": "standard",
-      "max_delay": 4,
-      "max_delay_mode": "flexible",
-      "enable_partials": false,
-      "diarization": "none"
-    },
-    "sessionTokenTtlSeconds": 60,
-    "maxConcurrentSessions": 2,
-    "maxSessionDurationMs": 7200000,
-    "streamPath": "/api/transcription/realtime/stream",
-    "translationSupported": false
-  }
-}
-```
-- Session request:
-```json
-{
-  "region": "eu",
-  "transcriptionConfig": {
-    "language": "es",
-    "model": "enhanced",
-    "enable_partials": true
-  }
-}
-```
-- Session response:
-```json
-{
-  "statusCode": 200,
-  "message": "OK",
-  "data": {
-    "wsUrl": "wss://api.transcriptor.space/api/transcription/realtime/stream?token=...",
-    "expiresIn": 60,
-    "region": "eu",
-    "transcriptionConfig": {
-      "language": "es",
-      "model": "enhanced",
-      "max_delay": 4,
-      "max_delay_mode": "flexible",
-      "enable_partials": true,
-      "diarization": "none"
-    },
-    "sessionId": "uuid"
-  }
-}
-```
-- Comportamiento previsto:
-  - `wsUrl` apunta a nuestra API, ya trae token en query string y no necesita headers custom
-  - `wsUrl` es de un solo uso; para reconectar FE debe pedir otra session
-  - `expiresIn` es TTL del handshake, no de la sesion abierta
-  - proxy relaya el protocolo Speechmatics sin modificar: FE manda `StartRecognition`, audio binario y recibe `AddPartialTranscript`/`AddTranscript`
-  - `sessionId` sirve para debugging y logs backend
-- Acceptance Criteria:
-  - FE puede construir selectores desde `/realtime/config`
-  - FE puede crear sesion con `/realtime/session`
-  - FE puede abrir `new WebSocket(data.wsUrl)` dentro de 60s
-  - FE envia `StartRecognition` usando `transcriptionConfig` devuelto por backend sin modificar
-  - auth validado
-  - rate limit por usuario
-  - API key larga nunca se expone al cliente
-  - `401/403` si usuario no esta autenticado/autorizado
-  - errores de Speechmatics se traducen a mensaje backend legible sin filtrar secrets
+### BE-501 · Sesión y WebSocket para el micrófono
 
-### BE-504 - Realtime session config policy
-- Priority: `P2`
-- Status: `Política prevista / aplicación por el relay sin verificar`
-- Why:
-  - FE enviara configuracion de `StartRecognition`, pero backend debe decidir que opciones permite para proteger costo y compatibilidad.
-- Config values from docs:
-  - `transcription_config.language` requerido
-  - `language`: catalogo Speechmatics sin `auto`
-  - `model`: `standard`, `enhanced`; `melia-1` fuera del MVP Realtime normal
-  - `max_delay`: permitido `0.7-4`, default Speechmatics `4`
-  - `max_delay_mode`: `flexible` o `fixed`, default `flexible`
-  - `enable_partials`: default `false`, FE puede pedir `true`
-  - `diarization`: `none`, `speaker`, `channel`; `channel_and_speaker` fuera del MVP
-  - `translation_config` existe en Realtime, pero `translationSupported: false`; si FE lo manda, backend cierra con `4400`
-- Acceptance Criteria:
-  - backend documenta configuracion permitida para FE
-  - proxy valida `StartRecognition` antes de reenviar a Speechmatics
-  - config fuera de policy cierra WebSocket con `4400` y reason claro
+**Integrado en `master` · 2 de diciembre de 2026.** El relay de Speechmatics Realtime tiene rutas propias. Centrifugo sigue notificando el estado de trabajos batch por `POST /api/realtime/token`. El frontend consume el contrato. Falta una sesión real en staging con el relay habilitado. [Protocolo Realtime de Speechmatics](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket)
 
-### BE-503 - Realtime usage and session authorization guardrails
-- Priority: `P2`
-- Status: `Límites previstos / aplicación por el relay sin verificar`
-- Why:
-  - Speechmatics Realtime consume recursos en vivo; no conviene exponer tokens sin control.
-- Scope:
-  - rate limit: mas de 10 sesiones en 15 minutos devuelve `429` con `Retry-After`
-  - maximo 2 sesiones simultaneas por usuario; tercera conexion rechazada con `429` en upgrade o `4429` en close
-  - token de `wsUrl` un solo uso y TTL handshake 60s
-  - max session duration 2h, cierre `4408`
-  - inactividad sin audio 5 min, cierre `4409`
-  - ping de protocolo cada 30s para evitar timeout Cloudflare de 100s sin trafico
-  - logs por `sessionId`
-- Speechmatics behavior to consider:
-  - el servidor puede emitir `Info.concurrent_session_usage`
-  - errores/cierres relevantes: `quota_exceeded` (`4005`), `job_error` (`4013`), `internal_error` (`1011`)
-  - cliente debe reintentar solo con backoff 5-10s para esos casos recomendados por docs
-  - deploys/backend restarts cortan sesiones con `1006`; FE debe conservar finales recibidos y ofrecer reanudar con nueva session
-- Acceptance Criteria:
-  - no se pueden pedir tokens ilimitados en loop sin limite
-  - backend puede diagnosticar errores de emision de token realtime
+| Operación | Contrato |
+| --- | --- |
+| `GET /api/transcription/realtime/config` | Autenticada. Devuelve `data.languages`, `data.audio` y los límites de sesiones. La primera versión admite español e inglés. |
+| `POST /api/transcription/realtime/session` | Autenticada. Recibe `{ "language": "es", "sampleRate": 16000 }` y devuelve `201` con `data: { sessionId, streamPath, streamToken, expiresIn }`. |
+| `WS /api/transcription/realtime/stream?token=…` | Resolver `streamPath` contra el origen de la API y usar el token de una sesión. Caduca en 60 segundos y se consume al abrir la conexión. Usar `wss` al conectar con la API por HTTPS. |
+
+- Esperar `{"message":"RecognitionStarted"}`. Enviar bloques binarios de PCM mono, 16-bit little-endian, con la frecuencia declarada al crear la sesión (16 000, 44 100 o 48 000 Hz). Cada bloque admite hasta 64 KiB y debe contener muestras completas.
+- `AddPartialTranscript` reemplaza el fragmento provisional. `AddTranscript` aporta texto confirmado. El texto de ambos eventos se encuentra en `metadata.transcript`.
+- Para detener, dejar de capturar audio y enviar `{"message":"EndOfStream"}`. El relay calcula `last_seq_no` con los bloques enviados y espera `EndOfTranscript` antes de cerrar con `1000`.
+- Si se cierra la conexión sin `EndOfTranscript`, conservar los últimos fragmentos confirmados en el frontend y pedir una sesión nueva para retomar. El relay no almacena audio ni resultados de transcripción.
+
+### BE-504 · Validación de la configuración
+
+El servidor construye `StartRecognition` con el idioma validado, audio PCM y resultados provisionales. Un cliente solo puede enviar audio binario y `EndOfStream`. La API devuelve `400` para una configuración inválida y cierra con `4400` si recibe mensajes fuera del protocolo o PCM inválido. `503` indica que la función no está habilitada.
+
+### BE-503 · Límites y operación
+
+- Hasta 10 credenciales en 15 minutos, con `429` y `Retry-After` al superar ese ritmo. Hasta dos conexiones activas por cuenta. Si el usuario alcanza ese límite entre la emisión y la conexión, el socket cierra con `4429`.
+- La API rechaza una credencial caducada o usada con `401` antes del upgrade. El socket cierra con `4408` al llegar a dos horas y `4409` después de cinco minutos sin audio. `1013` indica saturación de la conexión o cuota del proveedor y `1011` un fallo interno o del proveedor. Los códigos y motivos cortos permiten al frontend mostrar mensajes propios.
+- El proceso verifica el encabezado `Origin` en el upgrade y envía un ping cada 30 segundos. El listado de orígenes en producción se toma de `FRONTEND_ALLOWED_ORIGINS`. Los registros del relay incluyen solo identificador de sesión y motivo de cierre. El proxy debe evitar registrar la query con el token.
+- Para staging, habilitar `SPEECHMATICS_LIVE_ENABLED=true`, comprobar que `SPEECHMATIC_API_KEY` tiene acceso a Realtime y confirmar que el proxy del **dominio de la API** reenvía WebSocket. El WebSocket saliente apunta a `global.rt.speechmatics.com`. La configuración queda desactivada por defecto.
+- Las credenciales y los límites viven en memoria. Esta versión requiere una sola instancia de la API. Si se añaden réplicas, trasladar el estado a un almacén compartido antes de habilitar la función.
 
 ### BE-502 - Persist realtime session result
 - Priority: `P3`
@@ -655,11 +547,11 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 ### BE-601 - User settings sync
 
-**Alcance acordado por frontend · 2 de diciembre de 2026.** Sincronizar por cuenta el idioma de transcripción, el modelo y la activación del autoguardado. Resumen y traducción se deciden por archivo. El detalle abre en lectura y el intervalo de autoguardado es de 1,5 segundos. Las preferencias del micrófono quedan para su integración real.
+**Integrado en `master` · 2 de diciembre de 2026.** La API guarda por cuenta el idioma de transcripción, el modelo y la activación del autoguardado. Resumen y traducción se deciden por archivo. El detalle abre en lectura y el intervalo de autoguardado es de 1,5 segundos. Las preferencias del micrófono quedan para su integración real.
 
 - **GET `/api/user/settings`.** Devuelve `200` con `{ "data": { "configured": false, "batchDefaults": { "language": "es", "operatingPoint": "standard" }, "editorDefaults": { "autosaveEnabled": true } } }` como ejemplo para una cuenta sin preferencias guardadas. `configured` indica si la cuenta ya guardó sus preferencias, incluso si eligió los valores iniciales.
 - **PATCH `/api/user/settings`.** Acepta cambios parciales, por ejemplo `{ "editorDefaults": { "autosaveEnabled": false } }`, y devuelve las preferencias efectivas en el mismo formato del GET con `configured: true`. Valida los códigos de idioma admitidos para batch, los modelos disponibles en el formulario (`standard`, `enhanced`) y el booleano de autoguardado. Responde `400` ante valores o campos inválidos. Conserva los campos omitidos, incluidos los del mismo bloque.
-- **Autenticación y persistencia.** Ambas rutas obtienen la identidad de la sesión y responden `401` sin sesión válida. Guardar por cuenta con actualizaciones parciales atómicas. Confirmar la forma del contrato con César antes de activar la integración.
+- **Autenticación y persistencia.** Ambas rutas obtienen la identidad de la sesión y responden `401` si falta el token y `403` si es inválido o expiró. Los ajustes se guardan en `users.settings` (JSONB nullable) con un `UPDATE` atómico. Las cuentas existentes parten de los valores iniciales sin un rellenado de datos. El frontend usa estas rutas. Falta verificar la sincronización con una cuenta autenticada entre dispositivos.
 - **Preferencias locales existentes.** Ofrecer importar solo estos tres campos con confirmación explícita y únicamente si la cuenta aún no guardó preferencias. Si ya tiene preferencias, usar las del servidor. Los cambios por archivo no actualizan la cuenta.
 - **Aceptación.** Guardar en escritorio y comprobar idioma, modelo y autoguardado en móvil con la misma cuenta. Verificar que un PATCH de un solo campo conserve los demás y que dos cuentas en el mismo navegador mantengan valores independientes.
 
@@ -669,7 +561,7 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 - El PUT acepta cambios parciales de nombre, apellido y correo. Un correo ya utilizado por otra cuenta devuelve `400`.
 - Tanto GET como PUT devuelven `id`, `firstName`, `lastName` y `email`. La validación también admite `phoneNumber`, pero la respuesta omite ese dato: queda fuera del formulario propuesto.
-- Configuración sigue usando preferencias locales. No se encontró una ruta montada de `/api/user/settings`; BE-601 está planificado para incorporar la sincronización por cuenta.
+- La sincronización de Configuración está descrita en BE-601.
 
 ### BE-603 · Cambio de correo de la cuenta
 

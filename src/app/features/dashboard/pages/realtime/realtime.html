@@ -1,96 +1,61 @@
-<div class="space-y-6">
-  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-semibold text-gray-900">Transcripcion en vivo</h1>
-        <p class="mt-1 text-sm text-gray-600">
-          Preparado para Speechmatics Realtime. Esta pantalla usa datos simulados mientras backend implementa el token temporal.
-        </p>
-      </div>
-      <span [class]="connectionBadgeClasses()">
-        Estado: {{ connectionState() }}
-      </span>
-    </div>
-  </section>
+<div class="mx-auto min-w-0 max-w-3xl space-y-5">
+  <header>
+    <h1 class="text-2xl font-bold text-gray-900 sm:text-3xl">Transcripción en vivo</h1>
+    <p class="mt-2 text-sm text-gray-600">Convierte en texto lo que dices frente al micrófono.</p>
+  </header>
 
-  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-    <h2 class="text-lg font-semibold text-gray-900">Configuracion de sesion</h2>
-
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Idioma</label>
-        <select class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" [(ngModel)]="language">
-          <option value="es">Español</option>
-          <option value="en">Inglés</option>
-          <option value="fr">Francés</option>
-          <option value="de">Alemán</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Max delay</label>
-        <select class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" [(ngModel)]="maxDelay">
-          <option [value]="0.7">0.7s</option>
-          <option [value]="1">1s</option>
-          <option [value]="2">2s</option>
-          <option [value]="4">4s</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Diarizacion</label>
-        <select class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" [(ngModel)]="diarization">
-          <option value="none">Ninguna</option>
-          <option value="speaker">Speaker</option>
-          <option value="channel">Channel</option>
-        </select>
-      </div>
-
-      <div class="flex items-end">
-        <label class="flex items-center gap-2 text-sm text-gray-800">
-          <input type="checkbox" [(ngModel)]="enablePartials" />
-          Recibir parciales
+  <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="live-session">
+    <h2 id="live-session" class="text-lg font-semibold text-gray-900">Micrófono</h2>
+    @if (live.loadingConfig()) {
+      <p role="status" class="text-sm text-gray-600">Comprobando disponibilidad…</p>
+    } @else if (live.config()) {
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="grid flex-1 basis-48 gap-1 text-sm font-medium text-gray-800">
+          Idioma
+          <select class="min-h-11 rounded-lg border border-gray-400 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-600"
+            [(ngModel)]="language" [disabled]="live.running()">
+            @for (option of languages(); track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
         </label>
+        @if (live.running()) {
+          <app-button variant="secondary" [disabled]="live.state() === 'finishing'" (clicked)="live.stop()">
+            {{ live.state() === 'live' || live.state() === 'finishing' ? 'Detener' : 'Cancelar' }}
+          </app-button>
+        } @else {
+          <app-button (clicked)="live.start(language)">{{ text() ? 'Continuar transcripción' : 'Iniciar micrófono' }}</app-button>
+        }
       </div>
-    </div>
-
-    <div class="flex flex-wrap gap-3">
-      <app-button variant="primary" [disabled]="!canStart()" (clicked)="startSession()">Iniciar</app-button>
-      <app-button variant="secondary" [disabled]="!canStop()" (clicked)="stopSession()">Detener</app-button>
-      <app-button variant="secondary" [disabled]="connectionState() !== 'error'" (clicked)="retrySession()">Reintentar</app-button>
-      <app-button variant="ghost" (clicked)="simulateConnectionError()">Simular error</app-button>
-    </div>
-
-    @if (uiError()) {
-      <div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-        {{ uiError() }}
-      </div>
+      <p role="status" class="text-sm font-medium" [class.text-green-800]="live.state() === 'live'" [class.text-gray-700]="live.state() !== 'live'">
+        {{ labels[live.state()] }}
+      </p>
+    } @else {
+      <app-button variant="secondary" (clicked)="reload()">Comprobar disponibilidad</app-button>
     }
+    <p class="text-sm text-red-800" role="alert">{{ live.issue() }}</p>
   </section>
 
-  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-    <h2 class="text-lg font-semibold text-gray-900">Salida en vivo</h2>
-
-    <div class="rounded-md border border-gray-200 bg-gray-50 p-4">
-      <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Parcial</p>
-      @if (partialTranscript()) {
-        <p class="text-sm text-gray-700">{{ partialTranscript() }}</p>
-      } @else {
-        <p class="text-sm text-gray-500">Sin parcial disponible.</p>
-      }
-    </div>
-
-    <div class="rounded-md border border-gray-200 p-4">
-      <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Finales</p>
-      @if (finalTranscripts().length > 0) {
-        <div class="space-y-2">
-          @for (line of finalTranscripts(); track line) {
-            <p class="text-sm text-gray-700">- {{ line }}</p>
-          }
+  <section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="live-transcript">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="live-transcript" class="text-lg font-semibold text-gray-900">Transcripción</h2>
+      @if (text()) {
+        <div class="flex flex-wrap gap-2">
+          <app-button size="sm" variant="secondary" (clicked)="copy()">Copiar texto</app-button>
+          <app-button size="sm" variant="secondary" (clicked)="download()">Descargar .txt</app-button>
         </div>
-      } @else {
-        <p class="text-sm text-gray-500">Aun no hay transcripciones finales.</p>
       }
     </div>
+    <div class="mt-4 min-h-24 break-words whitespace-pre-wrap leading-relaxed text-gray-900">
+      @if (text()) {
+        <p>{{ text() }}</p>
+      }
+      @if (live.partial()) {
+        <p class="mt-2 text-gray-600"><span class="sr-only">Texto provisional. </span>{{ live.partial() }}</p>
+      } @else if (!text()) {
+        <p class="text-gray-600">{{ live.state() === 'live' ? 'Habla para empezar a transcribir.' : 'El texto aparecerá aquí.' }}</p>
+      }
+    </div>
+    <p class="border-t border-gray-200 pt-3 text-sm text-gray-600">Copia o descarga el texto antes de salir. La sesión no se guarda en el historial.</p>
   </section>
 </div>
