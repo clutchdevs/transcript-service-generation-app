@@ -655,11 +655,13 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 ### BE-601 - User settings sync
 
-**Planificado · 27 de noviembre de 2026.** Persistir por cuenta las preferencias de creación de trabajos (`batchDefaults`) y del editor (`editorDefaults`). Implementar la sincronización antes de cerrar el rediseño de Configuración. Las preferencias del micrófono quedan para cuando se acuerde el contrato de transcripción en vivo.
+**Alcance acordado por frontend · 2 de diciembre de 2026.** Sincronizar por cuenta el idioma de transcripción, el modelo y la activación del autoguardado. Resumen y traducción se deciden por archivo. El detalle abre en lectura y el intervalo de autoguardado es de 1,5 segundos. Las preferencias del micrófono quedan para su integración real.
 
-- **Contrato propuesto para César.** GET `/api/user/settings` devuelve las preferencias efectivas del usuario autenticado y permite distinguir los valores iniciales de una configuración ya guardada. PATCH sobre la misma ruta valida y persiste los cambios parciales, conservando las demás preferencias. La identidad procede de la sesión.
-- **Primera apertura.** Si la cuenta ya guardó preferencias, prevalecen las del servidor. Si solo existen valores antiguos en la clave compartida de localStorage, ofrecer importarlos con confirmación del usuario.
-- **Aceptación.** Desactivar el autoguardado en escritorio y comprobar que sigue desactivado al abrir el editor en el móvil con la misma cuenta. Cambiar de cuenta en el mismo navegador y verificar que la segunda conserva sus propios ajustes.
+- **GET `/api/user/settings`.** Devuelve `200` con `{ "data": { "configured": false, "batchDefaults": { "language": "es", "operatingPoint": "standard" }, "editorDefaults": { "autosaveEnabled": true } } }` como ejemplo para una cuenta sin preferencias guardadas. `configured` indica si la cuenta ya guardó sus preferencias, incluso si eligió los valores iniciales.
+- **PATCH `/api/user/settings`.** Acepta cambios parciales, por ejemplo `{ "editorDefaults": { "autosaveEnabled": false } }`, y devuelve las preferencias efectivas en el mismo formato del GET con `configured: true`. Valida los códigos de idioma admitidos para batch, los modelos disponibles en el formulario (`standard`, `enhanced`) y el booleano de autoguardado. Responde `400` ante valores o campos inválidos. Conserva los campos omitidos, incluidos los del mismo bloque.
+- **Autenticación y persistencia.** Ambas rutas obtienen la identidad de la sesión y responden `401` sin sesión válida. Guardar por cuenta con actualizaciones parciales atómicas. Confirmar la forma del contrato con César antes de activar la integración.
+- **Preferencias locales existentes.** Ofrecer importar solo estos tres campos con confirmación explícita y únicamente si la cuenta aún no guardó preferencias. Si ya tiene preferencias, usar las del servidor. Los cambios por archivo no actualizan la cuenta.
+- **Aceptación.** Guardar en escritorio y comprobar idioma, modelo y autoguardado en móvil con la misma cuenta. Verificar que un PATCH de un solo campo conserve los demás y que dos cuentas en el mismo navegador mantengan valores independientes.
 
 ### BE-602 - Editable profile
 

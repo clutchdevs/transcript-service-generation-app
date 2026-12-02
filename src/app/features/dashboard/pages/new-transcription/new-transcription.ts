@@ -7,7 +7,7 @@ import { LANGUAGES, OPERATING_POINTS, TRANSLATION_TARGET_OPTIONS, SelectOption }
 import { NavigationService, ROUTES } from '../../../../core/services/navigation/navigation';
 import { OperatingPoint, CreateJobConfig, SummaryContentType, SummaryLength, SummaryType } from '../../../../core/integrations/speechmatics/types';
 import { Transcriptions } from '../../../../core/services/transcriptions/transcriptions';
-import { AppSettingsService, BatchDefaults } from '../../../../core/services/app-settings/app-settings';
+import { AppSettingsService, BatchDefaults, DEFAULT_APP_SETTINGS } from '../../../../core/services/app-settings/app-settings';
 
 @Component({
   selector: 'app-new-transcription',
@@ -351,21 +351,17 @@ export class NewTranscription {
   }
 
   private applyBatchDefaults(batchDefaults: BatchDefaults): void {
+    const { summarization, translation } = DEFAULT_APP_SETTINGS.batchDefaults;
     this.selectedLanguage.set(batchDefaults.language);
     this.selectedOperatingPoint.set(batchDefaults.operatingPoint);
 
-    this.isSummarizationEnabled.set(batchDefaults.summarization.enabled);
-    this.summaryContentType.set(batchDefaults.summarization.contentType);
-    this.summaryLength.set(batchDefaults.summarization.length);
-    this.summaryType.set(batchDefaults.summarization.type);
+    this.isSummarizationEnabled.set(summarization.enabled);
+    this.summaryContentType.set(summarization.contentType);
+    this.summaryLength.set(summarization.length);
+    this.summaryType.set(summarization.type);
 
-    this.isTranslationEnabled.set(batchDefaults.translation.enabled);
-    this.selectedTargetLanguages.set(this.filterValidTranslationTargets(this.selectedLanguage(), batchDefaults.translation.targetLanguages));
-
-    if (!this.isTranslationAvailable()) {
-      this.isTranslationEnabled.set(false);
-      this.selectedTargetLanguages.set([]);
-    }
+    this.isTranslationEnabled.set(translation.enabled);
+    this.selectedTargetLanguages.set([]);
     this.initialOptions = this.serializeOptions();
   }
 

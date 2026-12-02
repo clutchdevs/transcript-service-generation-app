@@ -445,7 +445,8 @@ describe('TranscriptionDetail', () => {
     fixture.detectChanges();
     await Promise.resolve();
     await Promise.resolve();
-    expect(component.transcriptMode()).toBe('edited');
+    expect(component.transcriptMode()).not.toBe('edited');
+    component.setTranscriptMode('edited');
     jest.useFakeTimers();
     try {
       let confirm!: () => void;
@@ -468,18 +469,18 @@ describe('TranscriptionDetail', () => {
     }
   });
 
-  it('serializes autosaves when the configured delay expires during a request', async () => {
-    editorDefaults.autosaveDebounceMs = 500;
+  it('serializes autosaves when the delay expires during a request', async () => {
+    const delay = DEFAULT_APP_SETTINGS.editorDefaults.autosaveDebounceMs;
     jest.useFakeTimers();
     try {
       let confirm!: () => void;
       transcriptionsMock.saveEditedTranscript.mockImplementationOnce(() => new Promise<void>(resolve => confirm = resolve));
       editFirstWord('Primero');
-      jest.advanceTimersByTime(499);
+      jest.advanceTimersByTime(delay - 1);
       expect(transcriptionsMock.saveEditedTranscript).not.toHaveBeenCalled();
       jest.advanceTimersByTime(1);
       editFirstWord('Segundo');
-      jest.advanceTimersByTime(500);
+      jest.advanceTimersByTime(delay);
       expect(transcriptionsMock.saveEditedTranscript).toHaveBeenCalledTimes(1);
       confirm();
       await Promise.resolve();

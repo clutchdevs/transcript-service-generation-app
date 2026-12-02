@@ -1,120 +1,73 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { Settings } from './settings';
 import { AppSettingsService, DEFAULT_APP_SETTINGS } from '../../../../core/services/app-settings/app-settings';
 import { ToastService } from '../../../../core/services/toast/toast';
+import { Settings } from './settings';
 
 describe('Settings', () => {
-  let component: Settings;
   let fixture: ComponentFixture<Settings>;
-  let appSettingsMock: {
-    load: jest.Mock;
-    save: jest.Mock;
-    reset: jest.Mock;
-  };
-  let toastMock: {
-    success: jest.Mock;
-    info: jest.Mock;
+  let component: Settings;
+  let appSettings: { load: jest.Mock; save: jest.Mock };
+
+  const stored = {
+    ...DEFAULT_APP_SETTINGS,
+    batchDefaults: { ...DEFAULT_APP_SETTINGS.batchDefaults, language: 'en' },
+    editorDefaults: { ...DEFAULT_APP_SETTINGS.editorDefaults, autosaveEnabled: false },
   };
 
   beforeEach(async () => {
-    appSettingsMock = {
-      load: jest.fn().mockReturnValue(DEFAULT_APP_SETTINGS),
-      save: jest.fn().mockImplementation((value) => value),
-      reset: jest.fn().mockReturnValue(DEFAULT_APP_SETTINGS),
+    appSettings = {
+      load: jest.fn().mockReturnValue(stored),
+      save: jest.fn().mockImplementation(value => value),
     };
-
-    toastMock = {
-      success: jest.fn(),
-      info: jest.fn(),
-    };
-
     await TestBed.configureTestingModule({
       imports: [Settings],
       providers: [
-        {
-          provide: AppSettingsService,
-          useValue: appSettingsMock,
-        },
-        {
-          provide: ToastService,
-          useValue: toastMock,
-        },
+        { provide: AppSettingsService, useValue: appSettings },
+        { provide: ToastService, useValue: { success: jest.fn() } },
       ],
     }).compileComponents();
-
     fixture = TestBed.createComponent(Settings);
     component = fixture.componentInstance;
     fixture.detectChanges();
+    await fixture.whenStable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
+  it('loads the saved preferences and only allows saving changes', () => {
+    const view: HTMLElement = fixture.nativeElement;
+    expect(view.querySelector<HTMLSelectElement>('#preferred-language')?.value).toBe('en');
+    expect(view.querySelector<HTMLInputElement>('#autosave')?.checked).toBe(false);
+    expect(view.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
 
-  it('should save settings', () => {
+    component.preferences.operatingPoint = 'enhanced';
     component.onSave();
 
-    expect(appSettingsMock.save).toHaveBeenCalled();
-    expect(toastMock.success).toHaveBeenCalled();
+    expect(appSettings.save).toHaveBeenCalledWith({
+      ...stored,
+      batchDefaults: { ...stored.batchDefaults, operatingPoint: 'enhanced' },
+    });
+    expect(component.hasChanges).toBe(false);
   });
 
-  it('should reset settings', () => {
+  it('stages a reset until the user saves', () => {
     component.onReset();
-
-    expect(appSettingsMock.reset).toHaveBeenCalled();
-    expect(toastMock.info).toHaveBeenCalled();
-  });
-
-  it('should show english as the only translation target for supported non-english default language', () => {
-    component.onBatchLanguageChange('es');
-
-    expect(component.translationTargetOptions).toEqual([{ value: 'en', label: 'Inglés' }]);
-  });
-
-  it('should remove invalid translation targets when default language changes', () => {
-    component.settings = {
-      ...DEFAULT_APP_SETTINGS,
-      batchDefaults: {
-        ...DEFAULT_APP_SETTINGS.batchDefaults,
-        language: 'en',
-        translation: {
-          enabled: true,
-          targetLanguages: ['es', 'de'],
-        },
-      },
-    };
-
-    component.onBatchLanguageChange('es');
-
-    expect(component.settings.batchDefaults.translation.enabled).toBe(true);
-    expect(component.settings.batchDefaults.translation.targetLanguages).toEqual([]);
-    expect(component.isTargetLanguageDisabled('de')).toBe(true);
-    expect(component.isTargetLanguageDisabled('en')).toBe(false);
-  });
-
-  it('should disable translation defaults for unsupported source language', () => {
-    component.settings = {
-      ...DEFAULT_APP_SETTINGS,
-      batchDefaults: {
-        ...DEFAULT_APP_SETTINGS.batchDefaults,
-        language: 'auto',
-        translation: {
-          enabled: true,
-          targetLanguages: ['en'],
-        },
-      },
-    };
+    expect(appSettings.save).not.toHaveBeenCalled();
+    expect(component.preferences.language).toBe('es');
+    expect(component.preferences.autosaveEnabled).toBe(true);
+    expect(component.hasChanges).toBe(true);
 
     component.onSave();
+    expect(appSettings.save).toHaveBeenCalledWith(DEFAULT_APP_SETTINGS);
+  });
 
-    expect(appSettingsMock.save).toHaveBeenCalledWith(expect.objectContaining({
-      batchDefaults: expect.objectContaining({
-        translation: {
-          enabled: false,
-          targetLanguages: [],
-        },
-      }),
-    }));
+  it('keeps the draft available when the browser cannot save', () => {
+    appSettings.save.mockImplementationOnce(() => { throw new Error('Storage unavailable'); });
+    component.preferences.operatingPoint = 'enhanced';
+    component.onSave();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('volver a intentarlo');
+    expect(component.preferences.operatingPoint).toBe('enhanced');
+    expect(component.hasChanges).toBe(true);
   });
 });

@@ -24,10 +24,10 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 | Tarea | Estado y criterio de cierre |
 |---|---|
 | **Guardado del editor** | Implementado. Las pruebas cubren una edición nueva durante una respuesta lenta y dos autoguardados consecutivos. Cada confirmación corresponde al texto enviado. También se probó en Chrome el fallo y reintento desde Traducciones con una API simulada. Queda comprobar el reintento con teclado abierto en un teléfono real. |
-| **Preferencias del editor** | Implementados el autoguardado, la demora y el modo inicial. Con autoguardado desactivado el cambio queda pendiente hasta guardar manualmente. Insertar, guardar y reabrir se comprobó con una API simulada. La sincronización entre dispositivos corresponde a BE-601. |
+| **Preferencias del editor** | Se puede activar o desactivar el autoguardado. El detalle abre en lectura y la demora es de 1,5 segundos. Con autoguardado desactivado, los cambios quedan pendientes hasta guardar manualmente. La sincronización entre dispositivos corresponde a BE-601. |
 | **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. Probar audio y video reales en escritorio y móvil, estabilidad de filas, duración, fin y repetición, archivo inaccesible, inserción con teclado abierto y regreso desde Traducciones. En lectura, el salto actual se hace desde la marca del párrafo. Queda por implementar y validar el salto directo al seleccionar una palabra. |
 | **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
-| **Extensión de la interfaz** | El menú de cuenta, la edición de nombre y apellido y la revisión de Nueva transcripción están implementados. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, más la revisión de Configuración con teclado y en móvil. |
+| **Extensión de la interfaz** | El menú de cuenta, Mi perfil, Nueva transcripción y Configuración están implementados. La pantalla de Configuración se verificó con teclado en Chrome a 320, 390 y 1280 px. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, más la sincronización de Configuración (BE-601). |
 | **Micrófono** | Acordar el contrato y el destino del WebSocket antes de integrar. La prueba de cierre requiere una sesión real que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
@@ -46,11 +46,11 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 |---|---|---|
 | 1 | **Menú de cuenta · implementado el 2 de diciembre de 2026.** Se separaron avatar, identidad y flecha. El botón expone el estado del menú y hay tres acciones enfocables. | Chrome a 320, 390, 1280 y 1440 px con nombre y correo largos. Verificados apertura, foco inicial, flechas, Escape y navegación a Mi perfil y Configuración. |
 | 2 | **Mi perfil · implementado el 2 de diciembre de 2026.** Consulta el perfil y permite editar nombre y apellido mediante `GET` y `PUT /api/user/profile`. El correo se muestra como dato de consulta. | En Chrome y con API simulada se verificó a cuatro anchos que cancelar descarta el borrador, un error conserva lo escrito, el guardado actualiza el menú y los cambios persisten al reabrir. Queda la prueba autenticada en el entorno desplegado. |
-| 3 | **Configuración.** Agrupar preferencias de archivos y editor, aclarar que se guardan en este navegador y señalar que el micrófono está en preparación. Reutilizar FE-UI-001/002 y FE-QA-001. | Asociar etiquetas y controles, sustituir «Debounce autosave» por una descripción legible y distinguir guardar de restablecer. Verificar con teclado y en móvil que las preferencias guardadas se aplican al crear un trabajo y al reabrir el editor. |
+| 3 | **Configuración.** Idioma y modelo predeterminados para Nueva transcripción, y autoguardado para el editor. El guardado es local hasta que BE-601 esté disponible. | Comprobar que Nueva transcripción y el editor apliquen los valores guardados. Cuando exista la API, verificar la sincronización entre móvil y escritorio y el aislamiento entre cuentas. |
 
 **Cambio de correo (BE-603).** Queda como flujo separado. El formulario de perfil envía solo `firstName` y `lastName`. César debe restringir el cambio directo de correo en el endpoint general de perfil.
 
-**Configuración por cuenta (BE-601) · planificada el 27 de noviembre de 2026.** La mejora visual puede empezar ahora. Antes de cerrar el rediseño, integrar la lectura y el guardado de preferencias de archivos y editor para el usuario autenticado. Si ya hay ajustes guardados en el servidor, usarlos. Ofrecer importar los ajustes locales antiguos solo cuando la cuenta aún no tenga configuración propia, con confirmación explícita. Validar la sincronización escritorio–móvil y el aislamiento entre dos cuentas en el mismo navegador. [Contrato propuesto para revisión de César](https://github.com/cedaesca/transcriptor/blob/44e63fe/docs/BACKEND_PENDING.md#be-601---user-settings-sync)
+**Configuración por cuenta (BE-601) · alcance acordado el 2 de diciembre de 2026.** Pendiente integrar la lectura y el guardado de idioma, modelo y autoguardado cuando las rutas estén disponibles. Usar las preferencias del servidor si la cuenta ya las guardó. En la primera apertura, ofrecer importar estos tres campos locales con confirmación explícita. [Contrato propuesto para revisión de César](BACKEND_PENDING.md#be-601---user-settings-sync)
 
 ### Se puede hacer sin backend
 - `FE-MD-001`: probar en un teléfono físico la reproducción de audio y video, el paso del listado al detalle y el teclado durante la corrección.
@@ -70,7 +70,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - `FE-RT-004`: acordar la arquitectura y verificar el contrato con backend antes de integrar Speechmatics Realtime (`BE-501/503/504`).
 
 ### Local ahora, backend eventualmente
-- Preferencias de usuario (`batchDefaults`, `editorDefaults`, `realtimeDefaults`) viven en localStorage por ahora.
+- Idioma, modelo y autoguardado se guardan en localStorage mientras se prepara BE-601.
 - El detalle guarda el transcript editado en backend como `{ editedTranscript: { results: [] } }`. Las preferencias del editor se leen desde localStorage.
 - Presets pueden empezar locales y migrar a backend si se requiere multi-device.
 
@@ -160,7 +160,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Implementado:
   - UI en Settings
   - persistencia local de `autosaveEnabled`, `autosaveDebounceMs`, `startInEditableMode`
-  - el detalle aplica el modo inicial, la activación y la demora del autoguardado
+  - el detalle abre en lectura y aplica la activación del autoguardado con una demora de 1,5 segundos
   - cada confirmación corresponde a los resultados enviados; las ediciones posteriores quedan pendientes
   - el modo manual indica «Cambios sin guardar» hasta confirmar el guardado
 
@@ -363,7 +363,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Estimate: `S`
 - Status: `Done`
 - Implementado:
-  - hidrata formulario con defaults guardados
+  - precarga el idioma y el modelo guardados
   - permite override por job
   - limpia volviendo a defaults guardados
 
@@ -386,7 +386,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
   - bloquea traduccion sin targets
   - maximo 5 idiomas destino
   - traduccion segun docs Speechmatics: `en -> targets` o `idioma no-ingles soportado -> en`
-  - copy dinamico en `new-transcription` y `settings` para explicar la limitacion de traduccion
+  - texto dinámico en `new-transcription` para explicar los idiomas compatibles con la traducción
   - indica el envío en curso, bloquea envíos duplicados simultáneos y conserva el archivo y las opciones al fallar
   - en fallos sin confirmación, permite revisar el listado en otra pestaña antes de reintentar manualmente
 - Pendiente:

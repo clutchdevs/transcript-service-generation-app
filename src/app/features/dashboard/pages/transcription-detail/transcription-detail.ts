@@ -5,7 +5,7 @@ import { Subject, takeUntil } from 'rxjs';
 import { Button } from '../../../../shared/components/ui/button/button';
 import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { ToastService } from '../../../../core/services/toast/toast';
-import { AppSettingsService } from '../../../../core/services/app-settings/app-settings';
+import { AppSettingsService, DEFAULT_APP_SETTINGS } from '../../../../core/services/app-settings/app-settings';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
 import { MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { TranscriptResponse, TranscriptTranslationSegment, TranscriptFeatureError, TranscriptResult } from '../../../../core/services/transcriptions/transcriptions.types';
@@ -35,7 +35,7 @@ type ResultSection = 'Transcripción' | 'Resumen' | 'Traducciones';
   styleUrl: './transcription-detail.scss'
 })
 export class TranscriptionDetail implements OnInit, OnDestroy {
-  private readonly editorDefaults = inject(AppSettingsService).load().editorDefaults;
+  private readonly autosaveEnabled = inject(AppSettingsService).load().editorDefaults.autosaveEnabled;
   private editorSession = 0;
   private loadVersion = 0;
 
@@ -716,7 +716,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
     this.initializeEditableTranscript(job, transcriptText);
     if (applyInitialMode && transcriptText) {
-      this.transcriptMode.set(this.editorDefaults.startInEditableMode && this.editedTranscriptResults().length ? 'edited' : this.hasCorrections() ? 'corrected' : 'original');
+      this.transcriptMode.set(this.hasCorrections() ? 'corrected' : 'original');
     }
   }
 
@@ -834,7 +834,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       return false;
     } finally {
       // An edit's debounce may expire while the preceding request is still running.
-      if (session === this.editorSession && this.editorDefaults.autosaveEnabled &&
+      if (session === this.editorSession && this.autosaveEnabled &&
           this.autosaveTimeout === null && results !== this.editedTranscriptResults() && this.hasUnsavedChanges()) {
         void this.persistEditedTranscript();
       }
@@ -850,11 +850,11 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private markEditedTranscriptDirty(): void {
     if (this.saveStatus() !== 'saving') this.saveStatus.set('idle');
     this.clearAutosaveTimeout();
-    if (this.editorDefaults.autosaveEnabled) {
+    if (this.autosaveEnabled) {
       this.autosaveTimeout = setTimeout(() => {
         this.autosaveTimeout = null;
         void this.persistEditedTranscript();
-      }, this.editorDefaults.autosaveDebounceMs);
+      }, DEFAULT_APP_SETTINGS.editorDefaults.autosaveDebounceMs);
     }
   }
 

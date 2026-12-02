@@ -226,18 +226,15 @@ describe('NewTranscription', () => {
 
     expect(secondComponent.selectedLanguage()).toBe('en');
     expect(secondComponent.selectedOperatingPoint()).toBe('enhanced');
-    expect(secondComponent.isSummarizationEnabled()).toBe(true);
-    expect(secondComponent.summaryType()).toBe('paragraphs');
-    const summaryFields: NodeListOf<HTMLSelectElement> = secondFixture.nativeElement.querySelectorAll('.summary-fields select');
-    expect(Array.from(summaryFields, (field) => field.value))
-      .toEqual(['informative', 'detailed', 'paragraphs']);
+    expect(secondComponent.isSummarizationEnabled()).toBe(false);
+    expect(secondComponent.summaryType()).toBe('bullets');
     expect(secondComponent.isDirty()).toBe(false);
     secondComponent.onCancel();
     expect(navigationMock.navigate).toHaveBeenCalledWith('/dashboard/transcriptions');
-    secondComponent.summaryType.set('bullets');
+    secondComponent.summaryType.set('paragraphs');
     expect(secondComponent.isDirty()).toBe(true);
     secondComponent.onClearAll();
-    expect(secondComponent.summaryType()).toBe('paragraphs');
+    expect(secondComponent.summaryType()).toBe('bullets');
     expect(secondComponent.isDirty()).toBe(false);
   });
 
