@@ -4,6 +4,11 @@
   [class]="buttonClasses"
   [attr.aria-label]="ariaLabel || null"
   [attr.aria-pressed]="ariaPressed ?? null"
+  [attr.aria-expanded]="ariaExpanded ?? null"
+  [attr.aria-haspopup]="ariaHasPopup ?? null"
+  [attr.aria-controls]="ariaControls ?? null"
+  [attr.role]="buttonRole ?? null"
+  [attr.tabindex]="buttonTabIndex ?? null"
   [attr.aria-busy]="loading || null"
   (click)="onClick()"
 >

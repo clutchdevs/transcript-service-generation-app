@@ -21,6 +21,11 @@ export class Button {
   @Input() iconPosition: 'left' | 'right' = 'left';
   @Input() ariaLabel?: string; // For icon-only buttons
   @Input() ariaPressed?: boolean;
+  @Input() ariaExpanded?: boolean;
+  @Input() ariaHasPopup?: 'menu';
+  @Input() ariaControls?: string;
+  @Input() buttonRole?: 'menuitem';
+  @Input() buttonTabIndex?: number;
   @Input() customClasses?: string; // For additional custom classes
   @Input() iconOnly = false;
 

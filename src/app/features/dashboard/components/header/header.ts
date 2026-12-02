@@ -46,6 +46,7 @@ export class Header {
 
   // Methods
   onLogout(): void {
+    this.isUserMenuOpen.set(false);
     this.logout.emit();
   }
 
