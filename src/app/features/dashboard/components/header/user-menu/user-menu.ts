@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { Component, Input, Output, EventEmitter, HostListener, ViewChild, ElementRef, OnChanges, SimpleChanges } from '@angular/core';
 import { User } from '../../../../../core/services/auth/auth';
 import { Avatar } from '../../../../../shared/components/ui/avatar/avatar';
 import { Button } from '../../../../../shared/components/ui/button/button';
@@ -10,7 +10,7 @@ import { Button } from '../../../../../shared/components/ui/button/button';
   templateUrl: './user-menu.html',
   styleUrl: './user-menu.scss'
 })
-export class UserMenu {
+export class UserMenu implements OnChanges {
   @Input() user: User | null = null;
   @Input() isOpen = false;
 
@@ -20,17 +20,16 @@ export class UserMenu {
   @Output() settingsClick = new EventEmitter<void>();
 
   @ViewChild('menuButton', { read: ElementRef }) private menuButton?: ElementRef<HTMLElement>;
-  private menuElement?: HTMLDivElement;
+  @ViewChild('dropdown', { static: true }) private dropdown?: ElementRef<HTMLDivElement>;
   private focusLastOnOpen = false;
 
-  @ViewChild('dropdown') set dropdown(ref: ElementRef<HTMLDivElement> | undefined) {
-    this.menuElement = ref?.nativeElement;
-    if (!ref) return;
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['isOpen'] || !this.isOpen) return;
 
     const focusLast = this.focusLastOnOpen;
     this.focusLastOnOpen = false;
     queueMicrotask(() => {
-      if (!this.isOpen || this.menuElement !== ref.nativeElement || !ref.nativeElement.isConnected) return;
+      if (!this.isOpen || !this.dropdown?.nativeElement.isConnected) return;
       const items = this.menuItems();
       (focusLast ? items.at(-1) : items[0])?.focus();
     });
@@ -47,7 +46,7 @@ export class UserMenu {
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     const target = event.target as Node;
-    if (this.isOpen && !this.menuButton?.nativeElement.contains(target) && !this.menuElement?.contains(target)) {
+    if (this.isOpen && !this.menuButton?.nativeElement.contains(target) && !this.dropdown?.nativeElement.contains(target)) {
       this.menuToggle.emit();
     }
   }
@@ -114,7 +113,7 @@ export class UserMenu {
   }
 
   private menuItems(): HTMLButtonElement[] {
-    return Array.from(this.menuElement?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? []);
+    return Array.from(this.dropdown?.nativeElement.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? []);
   }
 
   private focusTrigger(): void {

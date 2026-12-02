@@ -40,6 +40,7 @@ describe('UserMenu', () => {
     key(items[1], 'Escape');
     fixture.detectChanges();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('[role="menu"]').hasAttribute('inert')).toBe(true);
     expect(document.activeElement).toBe(trigger);
   });
 });
