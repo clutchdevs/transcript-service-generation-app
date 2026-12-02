@@ -229,6 +229,9 @@
           <div class="transcript-body" [hidden]="activeSection() !== 'Transcripción'">
           @if (editingDocument()) {
             <p class="text-sm text-slate-600">Seleccioná una palabra para corregirla o insertar texto.</p>
+          } @else if (!isMediaUnavailable() && hasTimedWords()) {
+            <p class="text-sm text-slate-600">Tocá una palabra para escuchar desde ese punto.</p>
+            <span id="word-playback-keys" class="sr-only">Usa las flechas para recorrer las palabras de este párrafo y Enter para escuchar.</span>
           }
           @if (isLoadingTranscript()) {
             <p>Cargando transcripción…</p>
@@ -254,7 +257,13 @@
                       [attr.tabindex]="word.index === focusWord() || word === paragraph.words[0] ? 0 : -1"
                       (click)="startTokenEdit(word.index)">{{ word.text }}</button>
                     }
-                  } @else {<span [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index">{{ word.text }}</span>}
+                  } @else if (word.seekTime !== null && !isMediaUnavailable()) {<span
+                    class="reading-word cursor-pointer rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" role="button"
+                    [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index"
+                    [attr.tabindex]="word.index === paragraph.firstTimedWord ? 0 : -1"
+                    [attr.aria-describedby]="word.index === paragraph.firstTimedWord ? 'word-playback-keys' : null"
+                    (click)="onReadingWordClick($event, word.seekTime)" (keydown)="onReadingWordKeydown($event, word.seekTime)">{{ word.text }}</span>}
+                  @else {<span [attr.data-word]="word.index" [class.spoken]="activePlaybackTokenIndex() === word.index">{{ word.text }}</span>}
                 }</p>
                 @let idx = editingTokenIndex();
                 @if (idx !== null && idx >= paragraph.words[0].index && idx <= paragraph.words[paragraph.words.length - 1].index) {

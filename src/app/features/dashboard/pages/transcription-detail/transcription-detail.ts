@@ -25,6 +25,8 @@ import {
 } from '../../../../core/integrations/speechmatics/transcript-editor';
 
 type ResultSection = 'Transcripción' | 'Resumen' | 'Traducciones';
+type PassageWord = { index: number; text: string; space: boolean; deleted: boolean; seekTime: number | null };
+type Passage = { speaker?: string; start: number; words: PassageWord[]; firstTimedWord: number | null };
 
 @Component({
   selector: 'app-transcription-detail',
@@ -50,6 +52,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   private view = inject(ChangeDetectorRef);
   private host: ElementRef<HTMLElement> = inject(ElementRef);
   private pendingSeek: number | null = null;
+  private wordSeekTimeout: ReturnType<typeof setTimeout> | undefined;
   private incomingPreview = inject(Router).currentNavigation()?.extras.info as PreviewPosition | undefined;
   private resumeOnReady = false;
   private leaveDecision?: (leave: boolean) => void;
@@ -146,7 +149,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.editedTranscript() !== this.transcript() && !!this.job()?.editedTranscript);
   readonly hasDeletedWords = computed(() => this.editedTranscriptResults().some(isDeletedResult));
   readonly paragraphs = computed(() => {
-    const paragraphs: { speaker?: string; start: number; words: { index: number; text: string; space: boolean; deleted: boolean }[] }[] = [];
+    const paragraphs: Passage[] = [];
     let previous: TranscriptResult | undefined;
     this.playbackTranscriptResults().forEach((result, index) => {
       const deleted = isDeletedResult(result);
@@ -156,16 +159,20 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       if (!paragraph || (result.type !== 'punctuation' && (
         (speaker && speaker !== paragraph.speaker) || result.start_time - (previous?.end_time ?? 0) >= 2 ||
         (paragraph.words.length >= 55 && previous?.type === 'punctuation') || paragraph.words.length >= 100))) {
-        paragraph = { speaker, start: result.start_time, words: [] };
+        paragraph = { speaker, start: result.start_time, words: [], firstTimedWord: null };
         paragraphs.push(paragraph);
       }
       const space = paragraph.words.length > 0 && result.attaches_to !== 'previous' && result.attaches_to !== 'both'
         && previous?.attaches_to !== 'next' && previous?.attaches_to !== 'both';
-      paragraph.words.push({ index, text: getResultContent(result), space, deleted });
+      const seekTime = result.type !== 'punctuation' && !deleted && (result as EditableTranscriptResult).edit?.status !== 'inserted' &&
+        Number.isFinite(result.start_time) && result.start_time >= 0 ? result.start_time : null;
+      paragraph.words.push({ index, text: getResultContent(result), space, deleted, seekTime });
+      if (seekTime !== null) paragraph.firstTimedWord ??= index;
       previous = result;
     });
     return paragraphs;
   });
+  readonly hasTimedWords = computed(() => this.paragraphs().some(paragraph => paragraph.firstTimedWord !== null));
   readonly activePlaybackTokenIndex = computed(() => {
     const currentTime = this.playbackTime();
     if (!this.activeMedia() || this.atEnd()) {
@@ -331,6 +338,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.editorSession++;
     this.loadVersion++;
     this.clearAutosaveTimeout();
+    clearTimeout(this.wordSeekTimeout);
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -371,6 +379,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   }
 
   setTranscriptMode(mode: 'original' | 'corrected' | 'edited'): void {
+    clearTimeout(this.wordSeekTimeout);
     this.commitTokenEdit();
     this.transcriptMode.set(mode);
   }
@@ -565,6 +574,39 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     else if (!this.activeMedia()) await this.loadMediaForPlayback();
   }
 
+  onReadingWordClick(event: MouseEvent, seconds: number): void {
+    clearTimeout(this.wordSeekTimeout);
+    if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    const word = event.currentTarget as HTMLElement;
+    if (word.ownerDocument.getSelection()?.isCollapsed === false) return;
+    const playWord = () => {
+      if (!word.isConnected || word.ownerDocument.getSelection()?.isCollapsed === false) return;
+      void this.listenAt(seconds);
+    };
+    if (event.detail === 0 || ('pointerType' in event && event.pointerType !== 'mouse')) {
+      playWord();
+    } else {
+      // Give a double click time to select the word without starting playback.
+      this.wordSeekTimeout = setTimeout(playWord, 300);
+    }
+  }
+
+  onReadingWordKeydown(event: KeyboardEvent, seconds: number): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      clearTimeout(this.wordSeekTimeout);
+      if (!event.repeat) void this.listenAt(seconds);
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const current = event.currentTarget as HTMLElement;
+    const words = Array.from(current.parentElement?.querySelectorAll<HTMLElement>('.reading-word') ?? []);
+    const next = words[words.indexOf(current) + (event.key === 'ArrowRight' ? 1 : -1)];
+    next?.focus();
+  }
+
   mediaReady(media: HTMLMediaElement): void {
     this.updateDuration(media);
     media.playbackRate = this.speed();
@@ -599,6 +641,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   showSection(section: ResultSection): void {
     if (this.activeSection() === section) return;
+    clearTimeout(this.wordSeekTimeout);
     const container = this.detailScroll.nativeElement;
     const nav = this.resultNav?.nativeElement;
     const position = container.scrollTop;
@@ -900,6 +943,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     this.readingPositions.clear();
     this.languageChoice.set('');
     this.clearAutosaveTimeout();
+    clearTimeout(this.wordSeekTimeout);
     this.pendingSeek = null;
     this.resumeOnReady = false;
     this.duration.set(0);

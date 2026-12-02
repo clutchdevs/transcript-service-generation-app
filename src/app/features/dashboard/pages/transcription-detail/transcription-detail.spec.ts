@@ -216,6 +216,59 @@ describe('TranscriptionDetail', () => {
     expect(audio.play).toHaveBeenCalledTimes(1);
   });
 
+  it('plays a timed word from its exact position with the keyboard and stays in reading mode', async () => {
+    await component.loadMediaForPlayback();
+    fixture.detectChanges();
+    const view: HTMLElement = fixture.nativeElement;
+    const audio = view.querySelector('audio')!;
+    Object.defineProperties(audio, { duration: { value: 12 }, readyState: { value: 4 } });
+    const play = jest.spyOn(audio, 'play').mockResolvedValue(undefined);
+    const words = view.querySelectorAll<HTMLElement>('.reading-word');
+    expect(words).toHaveLength(2);
+    expect(view.querySelector('.passage-text')?.textContent?.trim()).toBe('Texto inicial.');
+    expect(Array.from(words, word => word.tabIndex)).toEqual([0, -1]);
+
+    words[0].focus();
+    words[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(document.activeElement).toBe(words[1]);
+    words[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(audio.currentTime).toBe(0.5);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(component.transcriptMode()).toBe('original');
+    expect(component.editingTokenIndex()).toBeNull();
+  });
+
+  it('lets the reader select text or double-click a word without seeking', () => {
+    jest.useFakeTimers();
+    const listen = jest.spyOn(component, 'listenAt').mockResolvedValue(undefined);
+    const view: HTMLElement = fixture.nativeElement;
+    const word = view.querySelectorAll<HTMLElement>('.reading-word')[1];
+    const selection = document.getSelection()!;
+    try {
+      const textNode = word.firstChild!;
+      selection.setBaseAndExtent(textNode, 0, textNode, textNode.textContent!.length);
+      expect(selection.toString()).toBe('inicial');
+      word.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+      jest.runOnlyPendingTimers();
+      expect(listen).not.toHaveBeenCalled();
+      expect(selection.toString()).toBe('inicial');
+
+      selection.removeAllRanges();
+      word.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+      word.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }));
+      jest.runOnlyPendingTimers();
+      expect(listen).not.toHaveBeenCalled();
+
+      word.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+      jest.runOnlyPendingTimers();
+      expect(listen).toHaveBeenCalledWith(0.5);
+    } finally {
+      selection.removeAllRanges();
+      jest.useRealTimers();
+    }
+  });
+
   it('replays from zero after ending and resumes from the chosen position after seeking back', async () => {
     await component.loadMediaForPlayback();
     fixture.detectChanges();

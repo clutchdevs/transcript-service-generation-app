@@ -25,7 +25,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 |---|---|
 | **Guardado del editor** | Implementado. Las pruebas cubren una edición nueva durante una respuesta lenta y dos autoguardados consecutivos. Cada confirmación corresponde al texto enviado. También se probó en Chrome el fallo y reintento desde Traducciones con una API simulada. Queda comprobar el reintento con teclado abierto en un teléfono real. |
 | **Preferencias del editor** | Se puede activar o desactivar el autoguardado. El detalle abre en lectura y la demora es de 1,5 segundos. Con autoguardado desactivado, los cambios quedan pendientes hasta guardar manualmente. La sincronización entre dispositivos corresponde a BE-601. |
-| **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. Probar audio y video reales en escritorio y móvil, estabilidad de filas, duración, fin y repetición, archivo inaccesible, inserción con teclado abierto y regreso desde Traducciones. En lectura, el salto actual se hace desde la marca del párrafo. Queda por implementar y validar el salto directo al seleccionar una palabra. |
+| **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. En lectura se puede escuchar desde la marca del párrafo o desde una palabra con marca de tiempo. Para el cierre queda probar audio y video reales en escritorio y móvil, incluido el salto por palabra, la selección de texto, la duración, la repetición y la edición con el teclado abierto. |
 | **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
 | **Extensión de la interfaz** | El menú de cuenta, Mi perfil, Nueva transcripción y Configuración están implementados. La pantalla de Configuración se verificó con teclado en Chrome a 320, 390 y 1280 px. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, más la sincronización de Configuración (BE-601). |
 | **Micrófono** | Acordar el contrato y el destino del WebSocket antes de integrar. La prueba de cierre requiere una sesión real que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
@@ -434,7 +434,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
   - manejar `error` del media element: pedir URL nueva y reintentar una vez antes de mostrar error
   - escuchar `timeupdate` y calcular token activo por timestamp
   - resaltar token activo en modo original/editado
-  - implementar y validar el salto al instante exacto al seleccionar una palabra en lectura
+  - validar al cierre el salto por palabra y la selección de texto con audio y video reales en escritorio y móvil
   - tokens soft-deleted no se resaltan salvo que esten visibles
   - renovar URL si expiro o si la pestaña estuvo abierta mas de 15 min
   - tests de render en listado/detalle, seek y calculo de token activo
