@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { NewTranscription } from './new-transcription';
 import { NavigationService } from '../../../../core/services/navigation/navigation';
@@ -13,7 +14,6 @@ describe('NewTranscription', () => {
   };
   let navigationMock: {
     navigate: jest.Mock;
-    goToDashboard: jest.Mock;
   };
   let appSettingsMock: {
     load: jest.Mock;
@@ -28,7 +28,6 @@ describe('NewTranscription', () => {
 
     navigationMock = {
       navigate: jest.fn(),
-      goToDashboard: jest.fn(),
     };
 
     appSettingsMock = {
@@ -38,6 +37,7 @@ describe('NewTranscription', () => {
     await TestBed.configureTestingModule({
       imports: [NewTranscription],
       providers: [
+        provideRouter([]),
         {
           provide: Transcriptions,
           useValue: transcriptionsMock,
@@ -149,7 +149,10 @@ describe('NewTranscription', () => {
     await component.onCreate();
 
     expect(transcriptionsMock.createJob).not.toHaveBeenCalled();
-    expect(component.error()).toContain('Selecciona al menos un idioma de traducción');
+    expect(component.needsTranslationTarget()).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#target-hint').textContent)
+      .toContain('Selecciona al menos un idioma de traducción');
   });
 
   it('should allow translating from english to multiple supported target languages', async () => {
@@ -225,5 +228,63 @@ describe('NewTranscription', () => {
     expect(secondComponent.selectedOperatingPoint()).toBe('enhanced');
     expect(secondComponent.isSummarizationEnabled()).toBe(true);
     expect(secondComponent.summaryType()).toBe('paragraphs');
+    const summaryFields: NodeListOf<HTMLSelectElement> = secondFixture.nativeElement.querySelectorAll('.summary-fields select');
+    expect(Array.from(summaryFields, (field) => field.value))
+      .toEqual(['informative', 'detailed', 'paragraphs']);
+    expect(secondComponent.isDirty()).toBe(false);
+    secondComponent.onCancel();
+    expect(navigationMock.navigate).toHaveBeenCalledWith('/dashboard/transcriptions');
+    secondComponent.summaryType.set('bullets');
+    expect(secondComponent.isDirty()).toBe(true);
+    secondComponent.onClearAll();
+    expect(secondComponent.summaryType()).toBe('paragraphs');
+    expect(secondComponent.isDirty()).toBe(false);
+  });
+
+  it('shares file validation with drag and drop and retains a valid selection', () => {
+    const audioFile = new File(['audio'], 'audio.wav', { type: 'audio/wav' });
+    const preventDefault = jest.fn();
+    const drop = (files: File[]) => component.onDrop({
+      dataTransfer: { files, types: ['Files'] },
+      preventDefault,
+    } as unknown as DragEvent);
+
+    drop([audioFile]);
+    expect(preventDefault).toHaveBeenCalled();
+    expect(component.selectedFile()).toBe(audioFile);
+
+    drop([audioFile, audioFile]);
+    expect(component.error()).toContain('un solo archivo');
+    drop([new File([], 'empty.wav', { type: 'audio/wav' })]);
+    expect(component.error()).toContain('vacío');
+    expect(component.selectedFile()).toBe(audioFile);
+  });
+
+  it('keeps the file and options after an unconfirmed send for a manual retry', async () => {
+    const file = new File(['audio'], 'audio.mp3', { type: 'audio/mpeg' });
+    component.selectedFile.set(file);
+    component.selectedLanguage.set('en');
+    let rejectSend!: (error: unknown) => void;
+    transcriptionsMock.createJob.mockReturnValueOnce(new Promise((_, reject) => {
+      rejectSend = reject;
+    }));
+
+    const sending = component.onCreate();
+    await component.onCreate();
+    expect(transcriptionsMock.createJob).toHaveBeenCalledTimes(1);
+    expect(component.isLoading()).toBe(true);
+
+    rejectSend({ status: 0, message: 'Internal diagnostic' });
+    await sending;
+
+    expect(navigationMock.navigate).not.toHaveBeenCalled();
+    expect(component.submitError()?.checkList).toBe(true);
+    expect(component.submitError()?.message).toContain('Revisa el listado');
+    expect(component.canSubmit()).toBe(true);
+
+    await component.onCreate();
+    expect(transcriptionsMock.createJob).toHaveBeenCalledTimes(2);
+    expect(transcriptionsMock.createJob.mock.calls[1]).toEqual(transcriptionsMock.createJob.mock.calls[0]);
+    expect(navigationMock.navigate).toHaveBeenCalledWith('/dashboard/transcriptions');
   });
 });

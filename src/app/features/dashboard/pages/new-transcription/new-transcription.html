@@ -1,186 +1,165 @@
-<div class="space-y-6">
-  <!-- Header -->
-  <div class="flex items-center justify-between">
-    <app-button
-      variant="ghost"
-      size="sm"
-      icon="M15 19l-7-7 7-7"
-      iconPosition="left"
-      (clicked)="onCancel()"
-      ariaLabel="Volver al listado"
-    >
+<div class="create-page">
+  <header class="create-header">
+    <app-button variant="ghost" size="sm" icon="M15 19l-7-7 7-7" [disabled]="isLoading()" (clicked)="onCancel()">
       Volver al listado
     </app-button>
-  </div>
+    <h1>Nueva transcripción</h1>
+  </header>
 
-  <!-- Page Header -->
-  <div class="mb-6">
-    <h2 class="text-2xl font-bold text-gray-900">Nueva transcripción</h2>
-    <p class="text-gray-600">Sube un archivo de audio o video y configura el idioma</p>
-  </div>
-
-  <!-- Card -->
-  <div class="bg-white shadow rounded-lg p-6 space-y-6">
-    @if (error()) {
-      <div class="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700">{{ error() }}</div>
-    }
-    <!-- File input mock -->
-    <div class="space-y-2">
-      <label class="block text-sm font-medium text-gray-700">Archivo de audio o video</label>
-      <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center text-gray-500">
-        Arrastra y suelta aquí o
-        <app-button
-          variant="ghost"
-          size="sm"
-          customClasses="!px-0 !py-0 !text-blue-600 hover:!text-blue-500 underline"
-          (clicked)="onBrowseFiles()"
-        >
-          explora tu equipo
-        </app-button>
-        <input #fileInput type="file" accept="audio/*,video/*,.wav,.mp3,.aac,.ogg,.mpeg,.amr,.m4a,.flac,.webm,.mp4,.mov" class="hidden" (change)="onFileSelected($event)" />
-      </div>
-      <p class="text-xs text-gray-500">Formatos soportados: wav, mp3, aac, ogg, mpeg, amr, m4a, flac, webm, mp4, mov. Máx 500 MB.</p>
-      @if (selectedFile(); as file) {
-        <div class="mt-2 flex items-center justify-between bg-gray-50 border border-gray-200 rounded p-2 text-sm">
-          <div class="text-gray-700">
-            {{ file.name }} • {{ formatBytes(file.size) }}
-          </div>
-          <app-button
-            variant="ghost"
-            size="sm"
-            customClasses="!px-0 !py-0 !text-red-600 hover:!text-red-700"
-            (clicked)="clearSelectedFile()"
-          >
-            Quitar
-          </app-button>
-        </div>
-      }
-    </div>
-
-    <!-- Config -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Idioma</label>
-        <select class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500" (change)="onLanguageChange($event)" [value]="selectedLanguage()">
-          @for (opt of languages; track opt.value) {
-            <option [value]="opt.value" [selected]="opt.value === selectedLanguage()">{{ opt.label }}</option>
+  <form class="create-form" (submit)="$event.preventDefault(); onCreate()">
+    <fieldset class="form-fields" [disabled]="isLoading()">
+      <legend class="sr-only">Configurar nueva transcripción</legend>
+      <section class="form-section" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">Archivo de audio o video</h2>
+        <div class="file-drop" (dragover)="onDragOver($event)" (drop)="onDrop($event)">
+          @if (selectedFile(); as file) {
+            <div class="file-detail">
+              <strong>{{ file.name }}</strong>
+              <span>{{ formatBytes(file.size) }}</span>
+            </div>
+          } @else {
+            <p class="drop-hint">Arrastra un archivo aquí</p>
           }
-        </select>
-      </div>
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Modelo</label>
-        <select class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500" (change)="onOperatingPointChange($event)" [value]="selectedOperatingPoint()">
-          @for (op of operatingPoints; track op.value) {
-            <option [value]="op.value" [selected]="op.value === selectedOperatingPoint()">{{ op.label }}</option>
-          }
-        </select>
-      </div>
-    </div>
-
-    <!-- Operating points help -->
-    <div class="text-xs text-gray-600">
-      <p class="mt-2"><span class="font-semibold">{{ labelStandard }}</span> — optimizado para mayor velocidad con buena precisión. Recomendado si priorizas rapidez y eficiencia.</p>
-      <p class="mt-1"><span class="font-semibold">{{ labelEnhanced }}</span> — máxima precisión con buen tiempo de respuesta. Recomendado para audio complejo (ruido, acentos variados).</p>
-    </div>
-
-    <div class="space-y-4 rounded-lg border border-gray-200 p-4">
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <p class="text-sm font-medium text-gray-800">Generar resumen</p>
-          <p class="text-xs text-gray-500">Se incluye solo en salida JSON.</p>
-        </div>
-        <input type="checkbox" [checked]="isSummarizationEnabled()" (change)="onSummarizationToggle($event)" />
-      </div>
-
-      @if (isSummarizationEnabled()) {
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Tipo de contenido</label>
-            <select class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" [value]="summaryContentType()" (change)="onSummaryContentTypeChange($event)">
-              @for (opt of summaryContentTypeOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
-              }
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Longitud</label>
-            <select class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" [value]="summaryLength()" (change)="onSummaryLengthChange($event)">
-              @for (opt of summaryLengthOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
-              }
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Formato</label>
-            <select class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" [value]="summaryType()" (change)="onSummaryTypeChange($event)">
-              @for (opt of summaryTypeOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
-              }
-            </select>
-          </div>
-        </div>
-      }
-    </div>
-
-    <div class="space-y-4 rounded-lg border border-gray-200 p-4">
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <p class="text-sm font-medium text-gray-800">Traducir transcripción</p>
-          <p class="text-xs text-gray-500">{{ translationHelpText() }}</p>
-        </div>
-        <input
-          type="checkbox"
-          [checked]="isTranslationEnabled()"
-          [disabled]="!isTranslationAvailable()"
-          (change)="onTranslationToggle($event)"
-        />
-      </div>
-
-      @if (!isTranslationAvailable()) {
-        <p class="text-xs text-gray-500">Selecciona inglés o un idioma compatible para habilitar traducción.</p>
-      }
-
-      @if (isTranslationEnabled()) {
-        <div class="space-y-2">
-          <p class="text-xs font-medium text-gray-600">Idiomas destino</p>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-            @for (opt of translationTargetOptions(); track opt.value) {
-              <label class="flex items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  [value]="opt.value"
-                  [checked]="isTargetLanguageSelected(opt.value)"
-                  [disabled]="isTargetLanguageDisabled(opt.value)"
-                  (change)="onTargetLanguageToggle($event)"
-                />
-                <span>{{ opt.label }} ({{ opt.value }})</span>
-              </label>
+          <div class="file-actions">
+            <app-button #browseButton variant="secondary" customClasses="min-h-11" (clicked)="onBrowseFiles()">
+              {{ selectedFile() ? 'Cambiar archivo' : 'Elegir archivo' }}
+            </app-button>
+            @if (selectedFile()) {
+              <app-button variant="ghost" customClasses="min-h-11" ariaLabel="Quitar archivo" (clicked)="clearSelectedFile()">
+                Quitar
+              </app-button>
             }
           </div>
-          <p class="text-xs text-gray-500">Seleccionados: {{ selectedTargetLanguages().length }}/5</p>
+          <input #fileInput type="file" accept="audio/*,video/*,.wav,.mp3,.aac,.ogg,.mpeg,.amr,.m4a,.flac,.webm,.mp4,.mov"
+            hidden (change)="onFileSelected($event)" aria-labelledby="upload-heading" aria-describedby="file-requirements" />
         </div>
-      }
-    </div>
+        <p id="file-requirements" class="field-hint">Hasta 500 MB. WAV, MP3, AAC, OGG, MPEG, AMR, M4A, FLAC, WebM, MP4 y MOV.</p>
+        <p class="form-error" role="alert">{{ error() }}</p>
+      </section>
 
-    <!-- Actions -->
-    <div class="flex justify-end gap-3">
-      <app-button variant="secondary" (clicked)="onClearAll()">Limpiar</app-button>
-      <app-button variant="primary" [disabled]="!canSubmit()" [loading]="isLoading()" (clicked)="onCreate()">Crear job</app-button>
-    </div>
-  </div>
+      <section class="form-section" aria-labelledby="options-heading">
+        <h2 id="options-heading">Opciones de transcripción</h2>
+        <div class="field-grid">
+          <label class="select-field">
+            Idioma del archivo
+            <select (change)="onLanguageChange($event)" [value]="selectedLanguage()">
+              @for (opt of languages; track opt.value) {
+                <option [value]="opt.value" [selected]="opt.value === selectedLanguage()">{{ opt.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="select-field">
+            Modelo
+            <select (change)="onOperatingPointChange($event)" [value]="selectedOperatingPoint()" aria-describedby="model-hint">
+              @for (op of operatingPoints; track op.value) {
+                <option [value]="op.value" [selected]="op.value === selectedOperatingPoint()">{{ op.label }}</option>
+              }
+            </select>
+            <span id="model-hint" class="field-hint">
+              {{ selectedOperatingPoint() === 'enhanced' ? 'Prioriza la precisión en grabaciones complejas.' : 'Prioriza la rapidez de procesamiento.' }}
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="form-section" aria-labelledby="extras-heading">
+        <h2 id="extras-heading">Resultados adicionales</h2>
+        <div class="option-group">
+          <label class="check-option">
+            <input type="checkbox" [checked]="isSummarizationEnabled()" (change)="onSummarizationToggle($event)" aria-describedby="summary-hint" />
+            <span>Generar resumen <small id="summary-hint">Disponible en el detalle de la transcripción.</small></span>
+          </label>
+          @if (isSummarizationEnabled()) {
+            <div class="field-grid summary-fields">
+              <label class="select-field">
+                Tipo de contenido
+                <select [value]="summaryContentType()" (change)="onSummaryContentTypeChange($event)">
+                  @for (opt of summaryContentTypeOptions; track opt.value) {
+                    <option [value]="opt.value" [selected]="opt.value === summaryContentType()">{{ opt.label }}</option>
+                  }
+                </select>
+              </label>
+              <label class="select-field">
+                Longitud
+                <select [value]="summaryLength()" (change)="onSummaryLengthChange($event)">
+                  @for (opt of summaryLengthOptions; track opt.value) {
+                    <option [value]="opt.value" [selected]="opt.value === summaryLength()">{{ opt.label }}</option>
+                  }
+                </select>
+              </label>
+              <label class="select-field">
+                Formato
+                <select [value]="summaryType()" (change)="onSummaryTypeChange($event)">
+                  @for (opt of summaryTypeOptions; track opt.value) {
+                    <option [value]="opt.value" [selected]="opt.value === summaryType()">{{ opt.label }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          }
+        </div>
+
+        <div class="option-group">
+          <label class="check-option">
+            <input type="checkbox" [checked]="isTranslationEnabled()" [disabled]="!isTranslationAvailable()"
+              (change)="onTranslationToggle($event)" aria-describedby="translate-hint" />
+            <span>Traducir transcripción <small id="translate-hint">{{ translationHelpText() }}</small></span>
+          </label>
+          @if (isTranslationEnabled()) {
+            <fieldset class="target-fields" aria-describedby="target-hint">
+              <legend>Idiomas de destino</legend>
+              <p class="field-hint" id="target-hint" aria-live="polite">
+                @if (needsTranslationTarget()) {
+                  Selecciona al menos un idioma de traducción.
+                } @else if (translationTargetOptions().length > 1) {
+                  {{ selectedTargetLanguages().length }} de {{ maxTranslationTargets }} seleccionados.
+                }
+              </p>
+              <div class="field-grid">
+                @for (opt of translationTargetOptions(); track opt.value) {
+                  <label class="target-option">
+                    <input type="checkbox" [value]="opt.value" [checked]="isTargetLanguageSelected(opt.value)"
+                      [disabled]="isTargetLanguageDisabled(opt.value)" (change)="onTargetLanguageToggle($event)" />
+                    {{ opt.label }}
+                  </label>
+                }
+              </div>
+            </fieldset>
+          }
+        </div>
+      </section>
+    </fieldset>
+
+    <footer class="form-footer">
+      <div class="submit-error" role="alert">
+        @if (submitError(); as failure) {
+          <p>{{ failure.message }}</p>
+        }
+      </div>
+      @if (submitError()?.checkList) {
+        <a class="list-link" [routerLink]="listRoute" target="_blank" rel="noopener">Revisar el listado (nueva pestaña)</a>
+      }
+      <p class="submit-status" role="status">
+        @if (isLoading()) {
+          Enviando el archivo. Mantén esta página abierta hasta que se confirme la solicitud.
+        }
+      </p>
+      <div class="form-actions">
+        <app-button variant="secondary" [disabled]="isLoading() || !isDirty()" (clicked)="onClearAll()">
+          Restablecer formulario
+        </app-button>
+        <app-button type="submit" [disabled]="!canSubmit()" [loading]="isLoading()">
+          {{ isLoading() ? 'Enviando archivo…' : submitError() ? 'Reintentar envío' : 'Crear transcripción' }}
+        </app-button>
+      </div>
+    </footer>
+  </form>
 </div>
 
-<!-- Confirm leave modal -->
-<app-modal
-  [open]="confirmOpen()"
-  title="¿Descartar cambios?"
-  (closed)="onCloseConfirm()"
->
-  <div>
-    Tienes cambios sin guardar. ¿Seguro que quieres salir?
-  </div>
+<app-modal [open]="confirmOpen()" title="¿Descartar cambios?" (closed)="onCloseConfirm()">
+  <p>Si vuelves al listado, se perderán el archivo seleccionado y los cambios del formulario.</p>
   <div modal-footer>
-    <app-button variant="secondary" size="sm" (clicked)="onCloseConfirm()">Cancelar</app-button>
-    <app-button variant="danger" size="sm" (clicked)="onConfirmLeave()">Salir sin guardar</app-button>
+    <app-button variant="secondary" size="sm" (clicked)="onCloseConfirm()">Seguir aquí</app-button>
+    <app-button variant="danger" size="sm" (clicked)="onConfirmLeave()">Descartar y salir</app-button>
   </div>
 </app-modal>

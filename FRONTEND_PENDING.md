@@ -27,7 +27,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 | **Preferencias del editor** | Implementados el autoguardado, la demora y el modo inicial. Con autoguardado desactivado el cambio queda pendiente hasta guardar manualmente. Insertar, guardar y reabrir se comprobó con una API simulada. La sincronización entre dispositivos corresponde a BE-601. |
 | **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. Probar audio y video reales en escritorio y móvil, estabilidad de filas, duración, fin y repetición, archivo inaccesible, inserción con teclado abierto y regreso desde Traducciones. En lectura, el salto actual se hace desde la marca del párrafo. Queda por implementar y validar el salto directo al seleccionar una palabra. |
 | **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
-| **Extensión de la interfaz** | El menú de cuenta y la edición de nombre y apellido están implementados. Quedan la prueba autenticada de Mi perfil y los recorridos de Nueva transcripción y Configuración con teclado y en móvil. |
+| **Extensión de la interfaz** | El menú de cuenta, la edición de nombre y apellido y la revisión de Nueva transcripción están implementados. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, más la revisión de Configuración con teclado y en móvil. |
 | **Micrófono** | Acordar el contrato y el destino del WebSocket antes de integrar. La prueba de cierre requiere una sesión real que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
@@ -35,7 +35,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 1. **Duración de archivos (FE-MD-002).** Presentación resuelta en frontend. Validar con un MP4 histórico de producción y seguir BE-109 con César.
 2. **Prueba móvil con archivos reales (FE-MD-001).** Se probó la reproducción en el listado. En detalle se confirmó el resaltado, el avance y el retroceso desde la barra, y la duración del video al cargar. Tras mover el reproductor arriba y revisar el editor, falta validar la repetición al llegar al final y la lectura con el resaltado animado, agregar y cancelar una palabra con el teclado abierto, guardar y reabrir. También queda probar un trabajo cuyo original ya no esté disponible.
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
-4. **Mi perfil, Nueva transcripción y Configuración.** Verificar Mi perfil con una cuenta de prueba. Revisar los controles, los errores de carga y la aplicación de preferencias en Nueva transcripción y Configuración.
+4. **Mi perfil, Nueva transcripción y Configuración.** Verificar Mi perfil y el envío de audio y video con una cuenta de prueba. Revisar Configuración y comprobar que los valores guardados sigan aplicándose al crear transcripciones.
 5. **Editor (FE-ED-003).** Usar la prueba móvil para decidir si hay que acercar las acciones a la palabra en párrafos largos. La inserción antes y después ya está disponible. La consulta de confianza queda como mejora posterior.
 6. **Micrófono (FE-RT-004).** Acordar con César el contrato de sesión antes de integrar captura, resultados parciales y finales, cierre y recuperación.
 7. **Separación de hablantes en archivos (FE-NT-005 y BE-204).** Dejar para el final, después de los demás pendientes del roadmap.
@@ -380,14 +380,17 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Estimate: `S`
 - Status: `Partial / mostly done`
 - Implementado:
-  - valida archivo de audio/video con extensiones Speechmatics Batch soportadas inicialmente (`wav`, `mp3`, `aac`, `ogg`, `mpeg`, `amr`, `m4a`, `mp4`, `flac`)
+  - aplica la misma validación al selector y al arrastre de archivos (`wav`, `mp3`, `aac`, `ogg`, `mpeg`, `amr`, `m4a`, `mp4`, `flac`, `webm`, `mov`)
+  - rechaza archivos vacíos y cargas múltiples y conserva el archivo anterior si la nueva selección es inválida
   - maximo `500 MB`
   - bloquea traduccion sin targets
   - maximo 5 idiomas destino
   - traduccion segun docs Speechmatics: `en -> targets` o `idioma no-ingles soportado -> en`
   - copy dinamico en `new-transcription` y `settings` para explicar la limitacion de traduccion
+  - indica el envío en curso, bloquea envíos duplicados simultáneos y conserva el archivo y las opciones al fallar
+  - en fallos sin confirmación, permite revisar el listado en otra pestaña antes de reintentar manualmente
 - Pendiente:
-  - revisar edge cases de payload invalido
+  - verificar con una cuenta de prueba una carga real de audio, otra de video y el rechazo real del proveedor
 
 ### FE-NT-004 - Audio/video upload support
 - Priority: `P0`

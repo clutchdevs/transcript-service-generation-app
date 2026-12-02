@@ -1,34 +1,36 @@
-import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { Button } from '../../../../shared/components/ui/button/button';
 import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { LANGUAGES, OPERATING_POINTS, TRANSLATION_TARGET_OPTIONS, SelectOption } from '../../../../core/integrations/speechmatics/constants';
-import { NavigationService } from '../../../../core/services/navigation/navigation';
+import { NavigationService, ROUTES } from '../../../../core/services/navigation/navigation';
 import { OperatingPoint, CreateJobConfig, SummaryContentType, SummaryLength, SummaryType } from '../../../../core/integrations/speechmatics/types';
 import { Transcriptions } from '../../../../core/services/transcriptions/transcriptions';
 import { AppSettingsService, BatchDefaults } from '../../../../core/services/app-settings/app-settings';
 
 @Component({
   selector: 'app-new-transcription',
-  imports: [Button, Modal],
+  imports: [Button, Modal, RouterLink],
   templateUrl: './new-transcription.html',
   styleUrl: './new-transcription.scss'
 })
 export class NewTranscription {
   readonly languages = LANGUAGES;
   readonly operatingPoints = OPERATING_POINTS;
-  readonly labelStandard = this.operatingPoints.find(op => op.value === 'standard')?.label ?? 'Estándar';
-  readonly labelEnhanced = this.operatingPoints.find(op => op.value === 'enhanced')?.label ?? 'Mejorada';
 
   private navigation = inject(NavigationService);
   private transcriptions = inject(Transcriptions);
   private appSettings = inject(AppSettingsService);
+  private destroyRef = inject(DestroyRef);
+  private initialOptions = '';
+  readonly listRoute = ROUTES.DASHBOARD.TRANSCRIPTIONS;
 
   readonly selectedLanguage = signal('es');
   readonly selectedOperatingPoint = signal<OperatingPoint>('standard');
   readonly selectedFile = signal<File | null>(null);
   private readonly MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
-  private readonly MAX_TRANSLATION_TARGETS = 5;
+  readonly maxTranslationTargets = 5;
   private readonly SUPPORTED_MEDIA_EXTENSIONS = new Set(['wav', 'mp3', 'aac', 'ogg', 'mpeg', 'amr', 'm4a', 'flac', 'webm', 'mp4', 'mov']);
 
   readonly isSummarizationEnabled = signal(false);
@@ -55,30 +57,29 @@ export class NewTranscription {
   readonly translationTargetOptions = computed(() => this.getTranslationTargetOptions(this.selectedLanguage()));
   readonly translationHelpText = computed(() => {
     if (this.selectedLanguage() === 'en') {
-      return 'Origen inglés: puedes traducir hasta 5 idiomas destino compatibles.';
+      return 'Desde inglés puedes traducir a un máximo de cinco idiomas.';
     }
 
     if (this.isTranslationAvailable()) {
-      return 'Origen no inglés: Speechmatics solo permite traducir este idioma hacia inglés.';
+      return 'Desde este idioma puedes traducir al inglés.';
     }
 
-    return 'Traducción disponible solo entre inglés y los idiomas compatibles.';
+    return 'El idioma del archivo no admite traducción.';
   });
 
   readonly isLoading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly submitError = signal<{ message: string; checkList: boolean } | null>(null);
+  readonly needsTranslationTarget = computed(() =>
+    this.isTranslationEnabled() && this.selectedTargetLanguages().length === 0
+  );
   readonly isTranslationAvailable = computed(() => this.translationTargetOptions().length > 0);
   readonly canSubmit = computed(() => {
-    if (!this.selectedFile() || this.isLoading()) {
-      return false;
-    }
-    if (this.isTranslationEnabled() && this.selectedTargetLanguages().length === 0) {
-      return false;
-    }
-    return true;
+    return !!this.selectedFile() && !this.isLoading() && !this.needsTranslationTarget();
   });
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('browseButton', { read: ElementRef }) private browseButton!: ElementRef<HTMLElement>;
 
   readonly confirmOpen = signal(false);
 
@@ -87,13 +88,21 @@ export class NewTranscription {
     this.applyBatchDefaults(settings.batchDefaults);
   }
 
-  private isDirty(): boolean {
-    return !!this.selectedFile()
-      || this.selectedLanguage() !== 'es'
-      || this.selectedOperatingPoint() !== 'standard'
-      || this.isSummarizationEnabled()
-      || this.isTranslationEnabled()
-      || this.selectedTargetLanguages().length > 0;
+  isDirty(): boolean {
+    return !!this.selectedFile() || this.serializeOptions() !== this.initialOptions;
+  }
+
+  private serializeOptions(): string {
+    return JSON.stringify([
+      this.selectedLanguage(),
+      this.selectedOperatingPoint(),
+      this.isSummarizationEnabled(),
+      this.summaryContentType(),
+      this.summaryLength(),
+      this.summaryType(),
+      this.isTranslationEnabled(),
+      [...this.selectedTargetLanguages()].sort(),
+    ]);
   }
 
   onCancel(): void {
@@ -101,13 +110,13 @@ export class NewTranscription {
     if (this.isDirty()) {
       this.confirmOpen.set(true);
     } else {
-      this.navigation.goToDashboard();
+      this.navigation.navigate(this.listRoute);
     }
   }
 
   onConfirmLeave(): void {
     this.confirmOpen.set(false);
-    this.navigation.goToDashboard();
+    this.navigation.navigate(this.listRoute);
   }
 
   onCloseConfirm(): void {
@@ -120,22 +129,45 @@ export class NewTranscription {
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files && input.files[0];
-    if (!file) {
-      this.selectedFile.set(null);
+    if (input.files?.length) {
+      this.selectFiles(input.files);
+    }
+    // Read the selected file from state and allow selecting the same file again.
+    input.value = '';
+  }
+
+  onDragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = this.isLoading() ? 'none' : 'copy';
+  }
+
+  onDrop(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    this.selectFiles(event.dataTransfer.files);
+  }
+
+  private selectFiles(files: FileList): void {
+    if (this.isLoading()) return;
+    if (files.length !== 1) {
+      this.error.set('Selecciona un solo archivo por transcripción.');
       return;
     }
+    const file = files[0];
     // Validate type and size. Backend keeps the multipart field as audioFile but accepts audio/video media.
     const isSupportedMedia = this.isSupportedMediaFile(file);
     const isSizeOk = file.size <= this.MAX_FILE_SIZE_BYTES;
     if (!isSupportedMedia) {
       this.error.set('El archivo debe ser de audio o video compatible.');
-      this.clearSelectedFileOnly();
       return;
     }
     if (!isSizeOk) {
       this.error.set('El archivo excede el tamaño máximo de 500 MB.');
-      this.clearSelectedFileOnly();
+      return;
+    }
+    if (file.size === 0) {
+      this.error.set('El archivo está vacío. Selecciona otro archivo.');
       return;
     }
     this.error.set(null);
@@ -196,7 +228,7 @@ export class NewTranscription {
     const code = checkbox.value;
 
     if (checkbox.checked) {
-      if (this.selectedTargetLanguages().length >= this.MAX_TRANSLATION_TARGETS) {
+      if (this.selectedTargetLanguages().length >= this.maxTranslationTargets) {
         checkbox.checked = false;
         return;
       }
@@ -221,10 +253,11 @@ export class NewTranscription {
     if (this.isTargetLanguageSelected(code)) {
       return false;
     }
-    return this.selectedTargetLanguages().length >= this.MAX_TRANSLATION_TARGETS;
+    return this.selectedTargetLanguages().length >= this.maxTranslationTargets;
   }
 
   async onCreate(): Promise<void> {
+    if (this.isLoading()) return;
     const selectedFile = this.selectedFile();
     const selectedLanguage = this.selectedLanguage();
     if (!selectedFile) {
@@ -236,8 +269,12 @@ export class NewTranscription {
       return;
     }
 
+    if (this.needsTranslationTarget()) {
+      return;
+    }
+
     this.isLoading.set(true);
-    this.error.set(null);
+    this.submitError.set(null);
     try {
       const config: CreateJobConfig = {
         type: 'transcription',
@@ -256,29 +293,46 @@ export class NewTranscription {
       }
 
       if (this.isTranslationEnabled()) {
-        const selectedTargetLanguages = this.selectedTargetLanguages();
-        if (selectedTargetLanguages.length === 0) {
-          this.error.set('Selecciona al menos un idioma de traducción.');
-          return;
-        }
         config.translation_config = {
-          target_languages: selectedTargetLanguages,
+          target_languages: this.selectedTargetLanguages(),
         };
       }
 
       await this.transcriptions.createJob(config, selectedFile);
-      this.navigation.navigate('/dashboard/transcriptions');
-    } catch (e: unknown) {
-      const msg = (e as { message?: string })?.message || 'No se pudo crear el job.';
-      this.error.set(msg);
+      if (!this.destroyRef.destroyed) this.navigation.navigate(this.listRoute);
+    } catch (error: unknown) {
+      const status = (error as { status?: number } | null)?.status;
+      this.submitError.set(this.describeSubmitError(status));
     } finally {
       this.isLoading.set(false);
+    }
+  }
+
+  private describeSubmitError(status?: number): { message: string; checkList: boolean } {
+    switch (status) {
+      case 400:
+      case 422:
+        return { message: 'El servicio rechazó el archivo o la configuración. Revisa las opciones o elige otro archivo.', checkList: false };
+      case 413:
+        return { message: 'El servidor rechazó el tamaño del archivo. Elige un archivo más pequeño.', checkList: false };
+      case 415:
+        return { message: 'El servidor rechazó el formato. Elige otro archivo de audio o video.', checkList: false };
+      case 429:
+        return { message: 'Hay demasiadas solicitudes. Espera unos segundos antes de reintentar.', checkList: false };
+      default:
+        return {
+          message: status === 0
+            ? 'Se perdió la conexión antes de confirmar el envío. Revisa el listado antes de reintentar.'
+            : 'No pudimos confirmar la transcripción. Revisa el listado antes de reintentar.',
+          checkList: true,
+        };
     }
   }
 
   clearSelectedFile(): void {
     this.clearSelectedFileOnly();
     this.error.set(null);
+    this.browseButton.nativeElement.querySelector('button')?.focus();
   }
 
   private clearSelectedFileOnly(): void {
@@ -293,6 +347,7 @@ export class NewTranscription {
     const settings = this.appSettings.load();
     this.applyBatchDefaults(settings.batchDefaults);
     this.error.set(null);
+    this.submitError.set(null);
   }
 
   private applyBatchDefaults(batchDefaults: BatchDefaults): void {
@@ -311,6 +366,7 @@ export class NewTranscription {
       this.isTranslationEnabled.set(false);
       this.selectedTargetLanguages.set([]);
     }
+    this.initialOptions = this.serializeOptions();
   }
 
   formatBytes(bytes: number): string {
@@ -343,6 +399,6 @@ export class NewTranscription {
     const validTargets = new Set(this.getTranslationTargetOptions(sourceLanguage).map((option) => option.value));
     return targetLanguages
       .filter((code) => code !== sourceLanguage && validTargets.has(code))
-      .slice(0, this.MAX_TRANSLATION_TARGETS);
+      .slice(0, this.maxTranslationTargets);
   }
 }
