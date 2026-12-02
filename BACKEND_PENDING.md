@@ -663,11 +663,17 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 ### BE-602 - Editable profile
 
-**Revisión del frontend · 27 de noviembre de 2026.** En el código del backend existen `GET /api/user/profile` y `PUT /api/user/profile`, ambos autenticados. La vista actual solo consulta el perfil. Falta integrar el PUT y validarlo con una cuenta de prueba en el despliegue.
+**Frontend implementado · 2 de diciembre de 2026.** Mi perfil consulta `GET /api/user/profile` y envía solo `firstName` y `lastName` al PUT autenticado. Falta validar el guardado con una cuenta de prueba en el despliegue.
 
 - El PUT acepta cambios parciales de nombre, apellido y correo. Un correo ya utilizado por otra cuenta devuelve `400`.
 - Tanto GET como PUT devuelven `id`, `firstName`, `lastName` y `email`. La validación también admite `phoneNumber`, pero la respuesta omite ese dato: queda fuera del formulario propuesto.
 - Configuración sigue usando preferencias locales. No se encontró una ruta montada de `/api/user/settings`; BE-601 está planificado para incorporar la sincronización por cuenta.
+
+### BE-603 · Cambio de correo de la cuenta
+
+**Para revisión de César.** Restringir el PUT general de perfil para que rechace un correo distinto del actual. Conservar compatibilidad si un cliente reenvía el mismo correo. Probar que nombre y apellido siguen siendo editables.
+
+El cambio de correo queda como flujo separado de frontend y backend. Pedir una nueva comprobación de identidad, verificar el cambio mediante los buzones y mantener la dirección actual para inicio de sesión y recuperación hasta completar las confirmaciones. [Guía de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#changing-a-users-registered-email-address)
 
 ---
 

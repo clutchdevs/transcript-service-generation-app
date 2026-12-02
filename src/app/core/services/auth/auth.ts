@@ -282,7 +282,7 @@ export class Auth {
   /**
    * Get current user profile
    */
-  async getProfile(): Promise<void> {
+  async getProfile(): Promise<User | null> {
     this.updateLoading(true);
 
     try {
@@ -290,16 +290,10 @@ export class Auth {
       const headers = token ? this.api.createAuthHeader(token) : undefined;
       const response = await firstValueFrom(this.api.get<UserProfileDto>(USER_ENDPOINTS.PROFILE, undefined, headers));
 
-      // Some GET endpoints may not include a `success` flag; rely on `data` presence
       if (response?.data) {
-        const mappedUser: User = {
-          id: response.data.id,
-          email: response.data.email,
-          firstName: response.data.firstName,
-          lastName: response.data.lastName,
-          name: `${response.data.firstName ?? ''} ${response.data.lastName ?? ''}`.trim() || response.data.email
-        };
+        const mappedUser = this.mapProfile(response.data);
         this.updateUser(mappedUser);
+        return mappedUser;
       }
     } catch (error: unknown) {
       const apiError = error as ApiThrownError | undefined;
@@ -307,6 +301,29 @@ export class Auth {
     } finally {
       this.updateLoading(false);
     }
+    return null;
+  }
+
+  async updateProfileName(firstName: string, lastName: string): Promise<User> {
+    const userId = this.user()?.id;
+    const response = await firstValueFrom(
+      this.api.put<UserProfileDto>(USER_ENDPOINTS.PROFILE, { firstName, lastName })
+    );
+    const profile = response.data;
+    if (!response.success || !profile || !userId || profile.id !== userId || this.user()?.id !== userId) {
+      throw new Error('Profile update could not be confirmed');
+    }
+
+    const user = this.mapProfile(profile);
+    this.updateUser(user);
+    return user;
+  }
+
+  private mapProfile(profile: UserProfileDto): User {
+    return {
+      ...profile,
+      name: `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || profile.email
+    };
   }
 
   /**
@@ -324,7 +341,7 @@ export class Auth {
     }
     // Kick off load and cache promise
     this.profileLoadPromise = this.getProfile()
-      .catch(() => { /* swallow, state already updated in getProfile */ })
+      .then(() => undefined)
       .finally(() => {
         this.profileLoadPromise = null;
       });
