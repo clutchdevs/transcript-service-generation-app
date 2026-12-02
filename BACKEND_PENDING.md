@@ -9,6 +9,7 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 ## Decisiones actuales · 2026-11-26
 
 - **Seguimiento del 27 de noviembre de 2026.** Los videos MP4 pueden llegar con `durationSeconds: 0`. El cálculo para videos nuevos y la decisión sobre los históricos quedaron para revisión de César en BE-109. La presentación de duraciones desconocidas se sigue en FE-MD-002. [Tablero del backend](https://github.com/cedaesca/transcriptor/blob/b4a33e0/docs/BACKEND_PENDING.md#be-109--duración-de-videos-mp4) · [Tablero del frontend](FRONTEND_PENDING.md#fe-md-002--duración-desconocida-en-listado-y-detalle)
+- **Seguimiento del 2 de diciembre de 2026.** BE-107 está entregado y el frontend consume `media-url`. Quedan la verificación del almacenamiento en staging y la prueba con archivos reales. En Centrifugo queda verificar la publicación autenticada, el polling por separado, un solo aviso por transición y el origen de desarrollo `http://localhost:4200`. Para el micrófono, BE-501 conserva dos propuestas por acordar con César, relay propio o conexión directa con JWT temporal de Speechmatics.
 
 - `retry failed job` queda fuera de scope por ahora. No hay valor claro ni contrato simple con Speechmatics. Si un job falla, se revisara mas adelante si conviene crear un job nuevo desde el archivo/config original, pero no se implementa endpoint retry ahora.
 - Summarization y translation de Speechmatics Batch ya fueron entregados por backend con validacion. FE ya envia configuracion opcional y renderiza `summary`, `translations` y errores si backend los devuelve.
@@ -24,6 +25,7 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 - Batch input, formatos soportados y config schema: https://docs.speechmatics.com/speech-to-text/batch/input
 - Batch limits, archivo directo menor a 1GB y retencion 7 dias: https://docs.speechmatics.com/speech-to-text/batch/limits
 - Batch create job API: https://docs.speechmatics.com/api-ref/batch/create-a-new-job
+- Separación de hablantes en Batch: https://docs.speechmatics.com/speech-to-text/batch/batch-diarization
 - Batch get transcript API: https://docs.speechmatics.com/api-ref/batch/get-the-transcript-for-a-transcription-job
 - Speechmatics notifications: https://docs.speechmatics.com/speech-to-text/batch/notifications
 - Summarization: https://docs.speechmatics.com/speech-to-text/batch/speech-intelligence/summarization
@@ -228,6 +230,14 @@ FE tambien consume auth/profile fuera de este board:
 ---
 
 ## EPIC B: Speechmatics Batch Intelligence
+
+### BE-204 · Diarización de hablantes en Batch
+
+**Postergado al final del roadmap con FE-NT-005 · 1 de diciembre de 2026.** El equipo de frontend comprobó en el repositorio de backend que el controlador conserva el JSON de `config` y el servicio reenvía `transcription_config` a Speechmatics. El tipo de solicitud `JobConfig` aún carece del campo y el controlador no lo valida. Falta comprobar el flujo desplegado con un trabajo nuevo.
+
+- Tipar y validar `transcription_config.diarization` como campo opcional. Para la primera integración, aceptar `none` y `speaker`, mantener la compatibilidad cuando se omite y devolver `400` para valores fuera del contrato.
+- Verificar en staging que un archivo con dos voces y `diarization: "speaker"` conserva la configuración y las etiquetas por palabra en el resultado que recibe el frontend. Comprobar también un trabajo que omite el campo.
+- La opción de carga y la presentación de `UU` se siguen en [FE-NT-005](FRONTEND_PENDING.md#fe-nt-005--separar-hablantes-en-archivos). Los trabajos históricos con `UU` requieren reprocesar el audio para obtener una nueva atribución.
 
 ### BE-201 - Implement summarization_config passthrough
 - Priority: `P0`
@@ -439,7 +449,7 @@ El contrato y los límites siguientes son referencias para la integración. En l
 
 ### BE-501 - Realtime config/session endpoints and WebSocket relay
 - Priority: `P2`
-- Status: `Contrato previsto / implementación y despliegue sin verificar`
+- Status: `Propuesta de relay del frontend / arquitectura pendiente de acuerdo con backend`
 - Docs:
   - Quickstart: https://docs.speechmatics.com/speech-to-text/realtime/quickstart
   - Realtime API: https://docs.speechmatics.com/api-ref/realtime-transcription-websocket

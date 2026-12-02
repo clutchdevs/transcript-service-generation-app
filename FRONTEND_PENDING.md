@@ -3,7 +3,7 @@
 Este board refleja el estado actual del frontend. Separar siempre estos dos conceptos:
 
 - **Job realtime events**: notificaciones de lifecycle de jobs batch via Centrifugo (`/api/realtime/token`, canal `user#<userId>`).
-- **Speechmatics Realtime**: transcripcion en vivo desde `/dashboard/realtime`, con contrato previsto de relay propio: `GET /api/transcription/realtime/config`, `POST /api/transcription/realtime/session`, y `WS /api/transcription/realtime/stream?token=...`.
+- **Speechmatics Realtime**: transcripción por micrófono desde `/dashboard/realtime`. La pantalla todavía simula la sesión. El relay propuesto por frontend y la conexión directa con JWT temporal propuesta por backend siguen pendientes de acuerdo con César.
 
 ## Contexto actual · 2026-11-26
 
@@ -15,30 +15,36 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Roles/admin no existen aun en contrato frontend. Admin aporta valor si se necesita soporte operativo/auditoria multiusuario; no es imprescindible para un MVP self-service simple.
 - Centrifugo esta implementado en frontend para eventos de jobs, pero el handshake público devolvió `101` desde ambos dominios de producción y `403` desde `http://localhost:4200`. Falta validar la publicación autenticada.
 - El polling fallback sigue siendo necesario para jobs pendientes incluso cuando Centrifugo exista, porque debe funcionar como safety net.
-- `/dashboard/realtime` hoy es mock UI: no captura microfono, no abre WebSocket al backend relay y no procesa mensajes reales. No hay paquetes Speechmatics instalados aun.
+- `/dashboard/realtime` simula la sesión. La captura del micrófono, la conexión WebSocket y el procesamiento de resultados reales siguen pendientes.
 
 ## Roadmap split
 
-### Detalle · revisión del 30 de noviembre de 2026
+### Criterios de cierre acordados · revisión del 2 de diciembre de 2026
 
-1. **Guardado.** El campo de palabra indica si hay una corrección pendiente. Guardar incluye el texto del campo. Enter aplica la palabra y el autoguardado respeta la preferencia del usuario. Validar en teléfono con el teclado abierto y una conexión interrumpida.
-2. **Organización implementada.** El encabezado reúne estado, título y acciones del trabajo. Detalles del archivo contiene los metadatos y la eliminación. Debajo del reproductor se puede abrir Transcripción, Resumen o Traducciones cuando corresponda. Las traducciones conservan sus segmentos y se consultan por idioma. En la prueba final, verificar el retorno al pasaje de lectura con una entrevista larga mientras sigue sonando el audio.
-3. **Edición y escucha implementadas.** El campo de palabra aparece en la frase y admite inserción antes o después. El reproductor compacto permite pausar, reanudar y volver al texto cuando el principal queda arriba, fuera de vista. En teléfono queda validar la primera inserción con teclado abierto, escuchar antes de confirmar, guardar y reabrir. En una entrevista larga, comprobar también el retorno desde Traducciones.
+| Tarea | Estado y criterio de cierre |
+|---|---|
+| **Guardado del editor** | Implementado. Las pruebas cubren una edición nueva durante una respuesta lenta y dos autoguardados consecutivos. Cada confirmación corresponde al texto enviado. También se probó en Chrome el fallo y reintento desde Traducciones con una API simulada. Queda comprobar el reintento con teclado abierto en un teléfono real. |
+| **Preferencias del editor** | Implementados el autoguardado, la demora y el modo inicial. Con autoguardado desactivado el cambio queda pendiente hasta guardar manualmente. Insertar, guardar y reabrir se comprobó con una API simulada. La sincronización entre dispositivos corresponde a BE-601. |
+| **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. Probar audio y video reales en escritorio y móvil, estabilidad de filas, duración, fin y repetición, archivo inaccesible, inserción con teclado abierto y regreso desde Traducciones. En lectura, el salto actual se hace desde la marca del párrafo. Queda por implementar y validar el salto directo al seleccionar una palabra. |
+| **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
+| **Extensión de la interfaz** | Menú de cuenta publicado. Quedan Mi perfil, Nueva transcripción y Configuración. Cerrar sus recorridos principales con teclado y en móvil, con foco, controles y mensajes de error consistentes. |
+| **Micrófono** | Acordar el contrato y el destino del WebSocket antes de integrar. La prueba de cierre requiere una sesión real que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
 1. **Duración de archivos (FE-MD-002).** Presentación resuelta en frontend. Validar con un MP4 histórico de producción y seguir BE-109 con César.
 2. **Prueba móvil con archivos reales (FE-MD-001).** Se probó la reproducción en el listado. En detalle se confirmó el resaltado, el avance y el retroceso desde la barra, y la duración del video al cargar. Tras mover el reproductor arriba y revisar el editor, falta validar la repetición al llegar al final y la lectura con el resaltado animado, agregar y cancelar una palabra con el teclado abierto, guardar y reabrir. También queda probar un trabajo cuyo original ya no esté disponible.
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
-4. **Menú de cuenta, Mi perfil y Configuración.** Seguir los tres pendientes de cuenta descritos abajo. En Nueva transcripción, revisar errores de carga y del proveedor y comprobar que se aplican las preferencias.
-5. **Editor (FE-ED-003).** Priorizar con la prueba móvil las mejoras para corregir varias palabras, insertar una palabra y consultar su confianza.
+4. **Mi perfil, Nueva transcripción y Configuración.** Continuar con el formulario de perfil y luego revisar los controles, la carga y la aplicación de preferencias. El menú de cuenta quedó publicado.
+5. **Editor (FE-ED-003).** Usar la prueba móvil para decidir si hay que acercar las acciones a la palabra en párrafos largos. La inserción antes y después ya está disponible. La consulta de confianza queda como mejora posterior.
 6. **Micrófono (FE-RT-004).** Acordar con César el contrato de sesión antes de integrar captura, resultados parciales y finales, cierre y recuperación.
+7. **Separación de hablantes en archivos (FE-NT-005 y BE-204).** Dejar para el final, después de los demás pendientes del roadmap.
 
 ### Cuenta · revisión del frontend del 27 de noviembre de 2026
 
 | Orden | Pendiente | Comprobación para cerrarlo |
 |---|---|---|
-| 1 | **Menú de perfil del header en escritorio.** En Chrome a 1440 px medimos 0 px entre el avatar y el bloque de texto. El selector de teclado encuentra seis elementos para tres acciones y el foco inicial cae en el contenedor `app-button`. | Separar avatar, identidad y flecha. Probar nombre y correo largos con el menú abierto y cerrado. El botón enfocable debe comunicar su estado expandido. Con flechas y Enter se debe poder activar cada acción una sola vez; Escape debe cerrar y devolver el foco al botón. Comprobar también el acceso desde el avatar en móvil. |
+| 1 | **Menú de cuenta · implementado el 2 de diciembre de 2026.** Se separaron avatar, identidad y flecha. El botón expone el estado del menú y hay tres acciones enfocables. | Chrome a 320, 390, 1280 y 1440 px con nombre y correo largos. Verificados apertura, foco inicial, flechas, Escape y navegación a Mi perfil y Configuración. |
 | 2 | **Mi perfil.** Actualmente muestra nombre y correo de la sesión. Diseñar consulta y edición de nombre, apellido y correo usando el GET y PUT autenticados de `/api/user/profile`. | Mostrar carga y error; permitir cancelar; conservar los valores escritos si el correo está en uso. Al guardar, actualizar perfil, nombre e iniciales del header sin recargar. Reabrir el perfil y verificar la persistencia. |
 | 3 | **Configuración.** Agrupar preferencias de archivos y editor, aclarar que se guardan en este navegador y señalar que el micrófono está en preparación. Reutilizar FE-UI-001/002 y FE-QA-001. | Asociar etiquetas y controles, sustituir «Debounce autosave» por una descripción legible y distinguir guardar de restablecer. Verificar con teclado y en móvil que las preferencias guardadas se aplican al crear un trabajo y al reabrir el editor. |
 
@@ -61,7 +67,7 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
 - `FE-JB-002`: validar la recepción por WebSocket con un trabajo de prueba y una sesión autenticada.
 - `FE-AD-001` y `FE-AD-002`: admin/roles dependen de `BE-801` y `BE-802` si producto aprueba esa capacidad.
 - `FE-ST-005`: indicadores reales dependen de contratos/capabilities backend o acuerdo manual de estado.
-- `FE-RT-004`: Speechmatics Realtime real debe integrarse contra `BE-501/503/504` pendientes de localizar y verificar.
+- `FE-RT-004`: acordar la arquitectura y verificar el contrato con backend antes de integrar Speechmatics Realtime (`BE-501/503/504`).
 
 ### Local ahora, backend eventualmente
 - Preferencias de usuario (`batchDefaults`, `editorDefaults`, `realtimeDefaults`) viven en localStorage por ahora.
@@ -103,7 +109,7 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
   - fallback polling si realtime falla o no esta disponible
   - safety-net polling para jobs pendientes aunque Centrifugo conecte
   - deteccion polling de `PENDING -> COMPLETED/FAILED/CANCELED`
-- Verificación pendiente: suscribir `user#<userId>` y observar una publicación del mismo trabajo antes de atribuir la actualización a Centrifugo. El origen local `http://localhost:4200` obtuvo `403`.
+- Verificación pendiente: suscribir `user#<userId>` y observar una publicación del mismo trabajo. Probar por separado el polling y que la misma transición genere un solo aviso. En la prueba anterior, el origen local `http://localhost:4200` obtuvo `403`.
 
 ### FE-JB-003 - Switch job actions from placeholders to API hooks
 - Priority: `P1`
@@ -361,6 +367,14 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
   - permite override por job
   - limpia volviendo a defaults guardados
 
+### FE-NT-005 · Separar hablantes en archivos
+
+**Postergado al final del roadmap · 1 de diciembre de 2026.** El equipo de frontend verificó que Nueva transcripción aún no envía `transcription_config.diarization`. El selector de Tiempo real corresponde a otro flujo.
+
+- Agregar **Separar hablantes** en Nueva transcripción, desactivado por defecto. Al activarlo, enviar `transcription_config.diarization: "speaker"` en el campo multipart `config` de `POST /api/transcription/create-job`. El backend revisado ya reenvía el campo. Su tipado, validación y prueba integral se siguen en [BE-204](BACKEND_PENDING.md#be-204--diarización-de-hablantes-en-batch).
+- Mostrar `S1`, `S2` y siguientes como **Hablante 1**, **Hablante 2**, etc. En resultados con voces distinguidas, mostrar `UU` como **Hablante sin identificar**. Si solo hay valores desconocidos o ausentes, dejar las marcas de tiempo sin etiqueta. Conservar `speaker` y los tiempos originales en el JSON.
+- Probar un audio nuevo con dos voces y la opción activa, uno sin activarla y un trabajo histórico con `UU`. Comprobar que el detalle y el editor conservan las etiquetas al guardar. Los históricos requieren volver a procesar el archivo para obtener una nueva atribución. [Documentación de Speechmatics Batch](https://docs.speechmatics.com/speech-to-text/batch/batch-diarization#speaker-diarization)
+
 ### FE-NT-002 - Validation and helper copy improvements
 - Priority: `P1`
 - Estimate: `S`
@@ -417,7 +431,7 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
   - manejar `error` del media element: pedir URL nueva y reintentar una vez antes de mostrar error
   - escuchar `timeupdate` y calcular token activo por timestamp
   - resaltar token activo en modo original/editado
-  - click en token hace seek a `start_time` y reproduce
+  - implementar y validar el salto al instante exacto al seleccionar una palabra en lectura
   - tokens soft-deleted no se resaltan salvo que esten visibles
   - renovar URL si expiro o si la pestaña estuvo abierta mas de 15 min
   - tests de render en listado/detalle, seek y calculo de token activo
@@ -499,9 +513,9 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
   - reemplazo de textarea por UI tokenizada inline en detalle
   - render desde `TranscriptResult[]`
   - edicion inline de `alternatives[0].content`
-  - insercion de token despues del actual
+  - inserción de palabras antes o después, incluida la primera, con confirmación antes de sumarlas al texto
   - soft-delete y restauracion de tokens
-  - indicadores visuales para baja confianza, modificada, insertada y eliminada
+  - visualización y restauración de palabras eliminadas
   - composicion de texto para copy/download desde tokens
   - guardado backend como `{ editedTranscript: { results: [...] } }`
 - Out of scope:
@@ -510,11 +524,9 @@ La revisión del código backend confirmó la ruta de edición de perfil. La pru
   - reordenar palabras por drag/drop
   - editar timestamps manualmente
   - soporte `melia-1` en el selector normal
-- Polish pendiente:
-  - foco automatico real al insertar/editar
-  - insertar token vacio y entrar en edicion inmediatamente en vez de texto `nueva`
-  - mejorar acciones hover en mobile
-  - mostrar speaker/language/confidence por token de forma mas clara
+- Pendiente:
+  - validar foco, espacio para la frase y acceso a sus acciones con el teclado de un teléfono real
+  - evaluar una presentación más clara de idioma y confianza por palabra
   - validar el resaltado ya integrado en `FE-MD-001`
 
 ---
