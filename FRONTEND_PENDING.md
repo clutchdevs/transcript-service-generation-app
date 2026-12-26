@@ -15,7 +15,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Roles/admin no existen aun en contrato frontend. Admin aporta valor si se necesita soporte operativo/auditoria multiusuario; no es imprescindible para un MVP self-service simple.
 - Centrifugo esta implementado en frontend para eventos de jobs, pero el handshake público devolvió `101` desde ambos dominios de producción y `403` desde `http://localhost:4200`. Falta validar la publicación autenticada.
 - El polling fallback sigue siendo necesario para jobs pendientes incluso cuando Centrifugo exista, porque debe funcionar como safety net.
-- `/dashboard/realtime` consume el relay del backend. Recupera el texto confirmado por cuenta en la misma pestaña. El historial de sesiones se sigue en FE-RT-007 y BE-502.
+- `/dashboard/realtime` consume el relay. El historial y el audio opcional de FE-RT-007 y BE-502 están en revisión en `codex/realtime-history`.
 
 ## Roadmap split
 
@@ -213,17 +213,20 @@ Al detener, se libera el micrófono y se espera el texto final antes de cerrar. 
 
 ### FE-RT-007 · Historial y editor para sesiones en vivo
 
-**Propuesta para discutir · 3 de diciembre de 2026.** El borrador temporal del frontend permite recuperar el texto confirmado en la misma pestaña. Para abrirlo desde otros dispositivos o desde «Mis transcripciones» hace falta persistirlo en la cuenta. El relay tampoco conserva audio.
+**Implementado en la rama de revisión `codex/realtime-history`.** Depende de [BE-502](BACKEND_PENDING.md#be-502--historial-de-sesiones-en-vivo). La interfaz ofrece grabación y guardado cuando la API devuelve `data.history` en la configuración. Pendiente de integrar en ambas ramas principales.
 
-- **Primera entrega, con BE-502.** Ofrecer «Guardar en mis transcripciones» tras recibir los últimos resultados. Conservar los `AddTranscript.results[]` con marcas de tiempo y separar los parciales. Mostrar origen «En vivo» en el listado y abrir el detalle compartido para leer, editar, renombrar, copiar, exportar y eliminar. Definir qué hacer con una sesión interrumpida y con varias conexiones tras pulsar «Continuar transcripción».
-- **Audio opcional.** Mostrar «Guardar también el audio» antes de iniciar. Si existe grabación, reutilizar el reproductor y el salto por palabra. Para sesiones de solo texto, presentar el detalle sin controles de reproducción. Evaluar exportación SRT/VTT usando las marcas de tiempo.
-- **Opciones posteriores.** Evaluar preferencias de idioma, vocabulario para nombres y siglas, traducción en vivo y resumen al terminar. Empezar por una opción de vocabulario si el foco son entrevistas y clases. La diarización queda al final del roadmap. [API de Speechmatics Realtime](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket)
+- Antes de iniciar se puede marcar «Grabar también el audio». Está desactivado por defecto. El navegador conserva en memoria el mismo PCM enviado al relay y permite escucharlo o descargarlo como WAV. El límite inicial de 40 minutos incluye todos los tramos. Al alcanzarlo se detiene el micrófono y se esperan los resultados finales.
+- Al detener, «Continuar» añade al mismo borrador y ajusta los tiempos por las muestras anteriores. «Guardar en Mis transcripciones» cierra el borrador y permite abrir el detalle compartido. «Nueva» ofrece guardar primero, descartar o cancelar. Tras guardar, «Nueva» vuelve a la preparación sin encender el micrófono.
+- Se conservan las palabras confirmadas y sus metadatos. Un corte deja una sesión marcada «Interrumpida», sin incluir el texto provisional. El listado distingue las entradas «En vivo» y permite filtrarlas por interrupción. Con audio se ofrece reproducción sincronizada. En «Solo texto» se omiten los controles de reproducción.
+- El guardado conserva el mismo identificador al reintentar. Si falla la subida del audio, se puede descargar y guardar solo el texto. Los borradores anteriores sin tiempos siguen siendo editables. Una recarga puede recuperar texto y marcas, nunca el audio sin guardar.
+- **Comprobado localmente.** Chrome en anchos móviles y de escritorio con micrófono simulado, API y PostgreSQL locales. Se probaron dos tramos seguidos, cierre con última palabra, guardado, reproducción, «Guardar y empezar», edición, reapertura, interrupción y reintento tras perder la respuesta de guardado. Falta repetir en staging con un teléfono físico y almacenamiento remoto.
+- **Posterior.** Evaluar resumen y traducción desde el texto guardado, traducción en vivo, vocabulario, preferencias y exportación SRT/VTT. Mantener la diarización al final del plan.
 
 ### Vista en vivo y recuperación temporal
 
 - La barra de captura mantiene el tiempo y «Detener» visibles. El texto sigue el dictado mientras se lee al final. Al detener, «Copiar» y «Descargar .txt» esperan el último fragmento.
-- La pantalla guarda en `sessionStorage` un borrador por cuenta con texto confirmado, idioma y estado de exportación. Volver a la vista o recargar en esa pestaña recupera el texto. «Continuar» añade al final. «Nueva» pide confirmación para borrar el borrador.
-- Durante la captura o con texto pendiente de exportar, la navegación pide confirmación y se solicita el aviso de cierre del navegador. «Detener y salir» espera el cierre del relay. Si falla el cierre o el navegador no puede conservar el resultado, la pantalla permite exportarlo antes de salir.
+- En `sessionStorage` se guarda un borrador de texto por cuenta en la pestaña. Incluye los resultados confirmados cuando hay espacio suficiente, el idioma, la duración y el estado de exportación. Se borra al guardar en la cuenta o al descartar. El audio temporal solo existe mientras la vista está abierta.
+- Durante la captura, el guardado o con texto o audio pendientes se protege la salida. Con audio, «Detener y revisar» espera el cierre del relay y vuelve al resultado. Si falla la persistencia se conserva el borrador para reintentar.
 
 ---
 

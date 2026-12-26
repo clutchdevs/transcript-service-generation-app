@@ -37,6 +37,7 @@ Current frontend integrations include:
 - `GET /api/transcription/jobs/{jobId}/media-url`
 - `GET` and `PATCH /api/user/settings`
 - `GET /api/transcription/realtime/config` and `POST /api/transcription/realtime/session`
+- Use `POST /api/transcription/realtime/history` only when config advertises `data.history`. Save confirmed words on request. Recording is opt-in and stays in memory until the user saves or leaves. Keep the draft ID stable across retries.
 
 ## Editor
 - Load edited results from the job detail and save `{ editedTranscript: { results } }` with `PUT /api/transcription/jobs/{jobId}/edited-transcript`.
