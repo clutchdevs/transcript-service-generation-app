@@ -185,6 +185,24 @@ describe('TranscriptionDetail', () => {
     expect(component).toBeTruthy();
   });
 
+  it('opens a live text-only session in the editor without playback or an unavailable-file warning', async () => {
+    currentJob = { ...mockJob, id: 'live', metadata: {
+      ...mockJob.metadata, source: 'realtime', hasAudio: false, interrupted: true,
+    } };
+    await component.loadJob('live');
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    expect(view.querySelector('.transport')).toBeNull();
+    expect(view.querySelector('.reading-word')).toBeNull();
+    expect(view.textContent).toContain('Interrumpida');
+    expect(view.querySelector('.passage-text')?.textContent).toContain('Texto inicial.');
+    component.setTranscriptMode('edited');
+    fixture.detectChanges();
+    expect(view.querySelectorAll('button.word')).toHaveLength(3);
+    await component.listenAt(0);
+    expect(transcriptionsMock.getJobMediaUrl).not.toHaveBeenCalled();
+  });
+
   it('reads the corrected version first and lets the reader compare the original', async () => {
     currentJob = { ...mockJob, editedTranscript: { results: [
       { ...mockJob.metadata.results[0], alternatives: [{ content: 'Corregido', confidence: 1, speaker: 'S1', language: 'es' }] }

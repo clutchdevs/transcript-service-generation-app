@@ -51,6 +51,17 @@ describe('TranscriptionsTable', () => {
   const secondJob = { ...firstJob, id: 'second', title: 'Otra entrevista' };
   const media = { mediaUrl: '/sample.wav', expiresIn: 900, mimeType: 'audio/wav', mediaType: 'audio' };
 
+  it('labels interrupted live text without requesting a media URL', async () => {
+    const job = { ...firstJob, metadata: { source: 'realtime', hasAudio: false, interrupted: true } };
+    component.jobs = [job];
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Solo texto');
+    expect(fixture.nativeElement.textContent).toContain('Interrumpida');
+    expect(fixture.nativeElement.querySelector('[aria-label^="Reproducir"]')).toBeNull();
+    await component.playJobMedia(job);
+    expect(TestBed.inject(TranscriptionsService).getJobMediaUrl).not.toHaveBeenCalled();
+  });
+
   it('keeps the last selection when the first URL arrives late', async () => {
     const getUrl = TestBed.inject(TranscriptionsService).getJobMediaUrl as jest.Mock;
     let finishFirst!: (value: typeof media) => void;

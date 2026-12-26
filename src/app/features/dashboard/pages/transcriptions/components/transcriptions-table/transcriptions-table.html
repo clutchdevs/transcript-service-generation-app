@@ -23,7 +23,7 @@
   <table>
     <thead>
       <tr>
-        <th scope="col">Archivo</th>
+        <th scope="col">Transcripción</th>
         <th scope="col" class="desktop">Fecha</th>
         <th scope="col" class="desktop">Estado</th>
         <th scope="col" class="wide">Idioma</th>
@@ -35,10 +35,15 @@
       @for (job of jobs; track job.id) {
         @let active = selected()?.id === job.id;
         @let title = job.title || job.originalFilename;
+        @let live = liveInfo(job);
         <tr [class.active]="active">
           <td>
             <div class="file-cell">
-              @if (job.statusId === 3 && !isMediaUnavailable(job.id)) {
+              @if (live && !live.hasAudio) {
+                <svg class="file-icon h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 3h8l4 4v14H6z M9 11h6M9 15h4" />
+                </svg>
+              } @else if (job.statusId === 3 && !isMediaUnavailable(job.id)) {
                 <app-button size="md" variant="ghost" [iconOnly]="true"
                   [icon]="active && playing() ? 'M8 5v14m8-14v14' : 'M8 5l11 7-11 7z'"
                   [ariaLabel]="(active && playing() ? 'Pausar ' : 'Reproducir ') + title"
@@ -49,17 +54,19 @@
               }
               <div class="min-w-0">
                 <button type="button" class="file-title" (click)="onViewJob(job)">{{ title }}</button>
-                <div class="file-meta"><span>{{ formatDuration(job) }}</span>
-                  <span class="status mobile-status" [attr.data-status]="job.statusId">{{ getStatusName(job.statusId) }}</span>
+                <div class="file-meta">
+                  @if (live) { <span class="font-medium text-indigo-800">En vivo{{ live.hasAudio ? '' : ' · Solo texto' }}</span> }
+                  @if (!live || job.durationSeconds) { <span>{{ formatDuration(job) }}</span> }
+                  <span class="status mobile-status" [attr.data-status]="live?.interrupted ? 2 : job.statusId">{{ live?.interrupted ? 'Interrumpida' : getStatusName(job.statusId) }}</span>
                   @if (isMediaUnavailable(job.id)) { <span> · Archivo no disponible</span> }
                 </div>
               </div>
             </div>
           </td>
           <td class="desktop">{{ job.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
-          <td class="desktop"><span class="status" [attr.data-status]="job.statusId">{{ getStatusName(job.statusId) }}</span></td>
+          <td class="desktop"><span class="status" [attr.data-status]="live?.interrupted ? 2 : job.statusId">{{ live?.interrupted ? 'Interrumpida' : getStatusName(job.statusId) }}</span></td>
           <td class="wide">{{ getLanguageName(job.language) }}</td>
-          <td class="wide">{{ formatFileSize(job.fileSize) }}</td>
+          <td class="wide">{{ live && !live.hasAudio ? '—' : formatFileSize(job.fileSize) }}</td>
           <td class="actions">
             <details #menu>
               <summary [attr.aria-label]="'Opciones de ' + title">•••</summary>

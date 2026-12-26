@@ -7,7 +7,7 @@ import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { ToastService } from '../../../../core/services/toast/toast';
 import { AppSettingsService, DEFAULT_APP_SETTINGS } from '../../../../core/services/app-settings/app-settings';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
-import { MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
+import { liveInfo, MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { TranscriptResponse, TranscriptTranslationSegment, TranscriptFeatureError, TranscriptResult } from '../../../../core/services/transcriptions/transcriptions.types';
 import { NavigationService } from '../../../../core/services/navigation/navigation';
 import { TranscriptionEventsCoordinatorService } from '../../../../core/services/transcription-events/transcription-events-coordinator';
@@ -98,6 +98,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
   readonly activeMedia = signal<MediaUrlResponse | null>(null);
   readonly isLoadingMedia = signal(false);
   readonly isMediaUnavailable = signal(false);
+  readonly liveSession = computed(() => liveInfo(this.job()));
   readonly playbackTime = signal(0);
   readonly atEnd = computed(() => this.duration() > 0 && this.playbackTime() >= this.duration());
 
@@ -159,7 +160,8 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       const deleted = isDeletedResult(result);
       if (deleted && !(this.transcriptMode() === 'edited' && this.showDeletedTokens())) return;
       let paragraph = paragraphs.at(-1);
-      const speaker = result.alternatives?.[0]?.speaker;
+      const label = result.alternatives?.[0]?.speaker;
+      const speaker = label === 'UU' ? undefined : label;
       if (!paragraph || (result.type !== 'punctuation' && (
         (speaker && speaker !== paragraph.speaker) || result.start_time - (previous?.end_time ?? 0) >= 2 ||
         (paragraph.words.length >= 55 && previous?.type === 'punctuation') || paragraph.words.length >= 100))) {
@@ -168,7 +170,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       }
       const space = paragraph.words.length > 0 && result.attaches_to !== 'previous' && result.attaches_to !== 'both'
         && previous?.attaches_to !== 'next' && previous?.attaches_to !== 'both';
-      const seekTime = result.type !== 'punctuation' && !deleted && (result as EditableTranscriptResult).edit?.status !== 'inserted' &&
+      const seekTime = result.type !== 'punctuation' && !result.untimed && !deleted && (result as EditableTranscriptResult).edit?.status !== 'inserted' &&
         Number.isFinite(result.start_time) && result.start_time >= 0 ? result.start_time : null;
       paragraph.words.push({ index, text: getResultContent(result), space, deleted, seekTime });
       if (seekTime !== null) paragraph.firstTimedWord ??= index;
@@ -189,7 +191,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
         return false;
       }
 
-      return result.type !== 'punctuation'
+      return result.type !== 'punctuation' && !result.untimed
         && result.start_time <= currentTime
         && result.end_time >= currentTime;
     });
@@ -202,7 +204,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
     let anchor = -1;
     for (let index = 0; index < results.length; index++) {
       const word = results[index];
-      if (word.type === 'punctuation' || isDeletedResult(word)) continue;
+      if (word.type === 'punctuation' || word.untimed || isDeletedResult(word)) continue;
       if (word.start_time > this.playbackTime()) return anchor < 0 ? index : anchor;
       anchor = index;
     }
@@ -365,6 +367,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
       const foundJob = await this.transcriptionsService.getJobById(jobId);
       if (version !== this.loadVersion) return;
       this.job.set(foundJob);
+      if (liveInfo(foundJob)?.hasAudio === false) this.isMediaUnavailable.set(true);
       if (hadTranscript && (wasEditing || editsBeforeLoad !== this.editedTranscriptResults() || this.editingTokenIndex() !== null)) {
         this.hydrateInsightsFromMetadata(foundJob.metadata);
       } else {
@@ -522,7 +525,7 @@ export class TranscriptionDetail implements OnInit, OnDestroy {
 
   async loadMediaForPlayback(): Promise<void> {
     const currentJob = this.job();
-    if (!currentJob || this.isLoadingMedia()) {
+    if (!currentJob || this.isLoadingMedia() || this.liveSession()?.hasAudio === false) {
       return;
     }
 

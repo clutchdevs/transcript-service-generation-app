@@ -5,7 +5,7 @@ import { Modal } from '../../../../shared/components/ui/modal/modal';
 import { TranscriptionsFilters } from './components/transcriptions-filters/transcriptions-filters';
 import { OpenTranscription, TranscriptionsTable } from './components/transcriptions-table/transcriptions-table';
 import { Transcriptions as TranscriptionsService } from '../../../../core/services/transcriptions/transcriptions';
-import { TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
+import { liveInfo, TranscriptionJob } from '../../../../core/services/transcriptions/transcriptions.types';
 import { Auth } from '../../../../core/services/auth/auth';
 import { NavigationService, ROUTES } from '../../../../core/services/navigation/navigation';
 import { TranscriptionEventsCoordinatorService } from '../../../../core/services/transcription-events/transcription-events-coordinator';
@@ -41,12 +41,14 @@ export class Transcriptions implements OnInit {
   // Modal de confirmación
   readonly showDeleteModal = signal(false);
   readonly jobToDelete = signal<TranscriptionJob | null>(null);
+  readonly deletesRecording = computed(() => liveInfo(this.jobToDelete())?.hasAudio === true);
 
   // Opciones para los selects
   readonly statusOptions: SelectOption[] = [
     { label: 'Todos los estados', value: 'all' },
     { label: 'Pendiente', value: 'pendiente' },
     { label: 'Completado', value: 'completado' },
+    { label: 'Interrumpida', value: 'interrumpida' },
     { label: 'Error', value: 'error' },
     { label: 'Cancelado', value: 'cancelado' }
   ];
@@ -74,7 +76,7 @@ export class Transcriptions implements OnInit {
         job.title.toLowerCase().includes(search) ||
         job.originalFilename.toLowerCase().includes(search);
 
-      const statusName = this.transcriptionsService.getStatusName(job.statusId);
+      const statusName = liveInfo(job)?.interrupted ? 'Interrumpida' : this.transcriptionsService.getStatusName(job.statusId);
       const matchesStatus = status === 'all' ||
         statusName.toLowerCase() === status.toLowerCase();
 
@@ -148,14 +150,7 @@ export class Transcriptions implements OnInit {
 
     try {
       const jobs = await this.transcriptionsService.listUserJobs(user.id);
-      console.log('Jobs loaded:', jobs);
-      console.debug('[Transcriptions] jobs refreshed', jobs.map((job) => ({
-        id: job.id,
-        referenceId: job.referenceId,
-        statusId: job.statusId,
-        title: job.title,
-      })));
-      this.jobs.set(jobs);
+      this.jobs.set([...jobs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));
       if (jobs.some((job) => job.statusId === 2)) {
         this.transcriptionEvents.ensurePollingFallbackForPendingJobs(jobs);
       } else {

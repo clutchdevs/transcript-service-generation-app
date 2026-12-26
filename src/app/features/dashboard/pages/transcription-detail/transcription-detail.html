@@ -40,11 +40,18 @@
     @let currentJob = job()!;
 
     <header class="file-header">
+      @let live = liveSession();
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="min-w-0 break-words text-2xl font-bold text-gray-900">{{ currentJob.title }}</h2>
         <app-button size="sm" variant="ghost" (clicked)="editTitle()">Editar título</app-button>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+        @if (live) {
+          <span class="font-semibold text-indigo-800">En vivo{{ live.hasAudio ? '' : ' · Solo texto' }}</span>
+        }
+        @if (live?.interrupted) {
+          <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900">Interrumpida</span>
+        } @else {
         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
                       [class.bg-yellow-100]="currentJob.statusId === 2"
                       [class.text-yellow-800]="currentJob.statusId === 2"
@@ -56,8 +63,12 @@
                       [class.text-gray-800]="currentJob.statusId === 5">
                   {{ getStatusName(currentJob.statusId) }}
                 </span>
-        <span>{{ getLanguageName(currentJob.language) }} · {{ formatDuration(currentJob) }}</span>
+        }
+        <span>{{ getLanguageName(currentJob.language) }}@if (!live || currentJob.durationSeconds) { · {{ formatDuration(currentJob) }} }</span>
       </div>
+      @if (live?.interrupted) {
+        <p class="text-sm text-amber-900">La sesión se interrumpió. El texto incluye los fragmentos confirmados y puede estar incompleto.</p>
+      }
       @if (isPending()) {
         <div class="flex flex-wrap gap-2">
           <app-button size="sm" variant="secondary" (clicked)="refreshJob()">Actualizar estado</app-button>
@@ -65,16 +76,20 @@
         </div>
       }
       <details class="file-details">
-        <summary>Detalles del archivo</summary>
+        <summary>{{ live ? 'Detalles de la sesión' : 'Detalles del archivo' }}</summary>
         <dl class="grid gap-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Archivo original</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ currentJob.originalFilename }}</dd>
-            </div>
-            <div>
-              <dt class="text-sm font-medium text-gray-500">Tamaño del archivo</dt>
-              <dd class="mt-1 text-sm text-gray-900">{{ formatFileSize(currentJob.fileSize) }}</dd>
-            </div>
+            @if (!live) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Archivo original</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ currentJob.originalFilename }}</dd>
+              </div>
+            }
+            @if (!live || live.hasAudio) {
+              <div>
+                <dt class="text-sm font-medium text-gray-500">Tamaño del archivo</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ formatFileSize(currentJob.fileSize) }}</dd>
+              </div>
+            }
             @if (currentJob.wordCount) {
               <div>
                 <dt class="text-sm font-medium text-gray-500">Palabras</dt>
@@ -113,7 +128,7 @@
     </header>
 
       <div class="detail-workspace space-y-4">
-        @if (isCompleted()) {
+        @if (isCompleted() && liveSession()?.hasAudio !== false) {
           <section #transport class="transport" aria-label="Reproductor del archivo original">
             @if (isMediaUnavailable()) {
               <p role="status">El archivo original ya no está disponible.</p>
@@ -238,12 +253,15 @@
           } @else if (hasTranscript()) {
             @for (paragraph of paragraphs(); track $index) {
               <section class="passage">
-                <div class="passage-meta">
-                  @if (paragraph.start >= 0) {
-                    <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" [ariaLabel]="'Escuchar desde ' + clock(paragraph.start)" (clicked)="listenAt(paragraph.start)">▷ {{ clock(paragraph.start) }}</app-button>
-                  }
-                  @if (paragraph.speaker) { <span>{{ paragraph.speaker }}</span> }
-                </div>
+                @let canListen = paragraph.start >= 0 && liveSession()?.hasAudio !== false && paragraph.firstTimedWord !== null;
+                @if (paragraph.speaker || canListen) {
+                  <div class="passage-meta">
+                    @if (canListen) {
+                      <app-button variant="ghost" size="sm" [disabled]="isMediaUnavailable()" [ariaLabel]="'Escuchar desde ' + clock(paragraph.start)" (clicked)="listenAt(paragraph.start)">▷ {{ clock(paragraph.start) }}</app-button>
+                    }
+                    @if (paragraph.speaker) { <span>{{ paragraph.speaker }}</span> }
+                  </div>
+                }
                 <p class="passage-text">@for (word of paragraph.words; track word.index) {<ng-container>{{ word.space ? ' ' : '' }}</ng-container>@if (transcriptMode() === 'edited') {
                     @if (word.index === editingTokenIndex() && !word.deleted) {
                       @if (insertionSide() === 'after') { <span>{{ word.text }} </span> }
@@ -270,7 +288,9 @@
                   <div class="correction mt-3 max-w-prose rounded-lg border border-indigo-200 bg-slate-50 p-1.5 sm:p-2" role="group" aria-label="Acciones de la palabra seleccionada">
                     @let deleted = editedTranscriptResults()[idx].edit?.status === 'deleted';
                     <div class="flex flex-wrap items-center justify-between gap-1.5">
-                      <app-button size="sm" variant="secondary" customClasses="!rounded-md !bg-white border border-slate-300 !px-2 !text-xs sm:!text-sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
+                      @if (liveSession()?.hasAudio !== false && !editedTranscriptResults()[idx].untimed) {
+                        <app-button size="sm" variant="secondary" customClasses="!rounded-md !bg-white border border-slate-300 !px-2 !text-xs sm:!text-sm" [disabled]="isMediaUnavailable()" (clicked)="listenAt(editedTranscriptResults()[idx].start_time)">Escuchar</app-button>
+                      }
                       <div class="flex flex-wrap items-center gap-1">
                         @if (!deleted) {
                           <app-button size="sm" [disabled]="!editingTokenValue().trim()" customClasses="!rounded-md !bg-indigo-100 !bg-none !text-indigo-900 !shadow-none !px-2 !text-xs hover:!bg-indigo-200 sm:!text-sm" (clicked)="finishWord(true)">{{ insertionSide() ? 'Agregar palabra' : 'Aplicar cambio' }}</app-button>
@@ -422,7 +442,11 @@
   (closed)="onCloseDeleteModal()"
 >
   <p class="text-gray-700">
-    Esta acción eliminará la transcripción del listado. No podrás verla nuevamente desde el dashboard.
+    @if (liveSession()?.hasAudio) {
+      Se eliminarán la transcripción y su grabación. Esta acción no se puede deshacer.
+    } @else {
+      Esta acción eliminará la transcripción del listado. No podrás verla nuevamente desde el dashboard.
+    }
   </p>
   <div modal-footer class="flex gap-3">
     <app-button variant="secondary" (clicked)="onCloseDeleteModal()">Cerrar</app-button>

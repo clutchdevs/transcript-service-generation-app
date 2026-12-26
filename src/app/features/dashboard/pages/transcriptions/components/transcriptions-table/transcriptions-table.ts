@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, inject, signal, ElementRef, ViewChild, OnChanges, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Button } from '../../../../../../shared/components/ui/button/button';
-import { MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../../../core/services/transcriptions/transcriptions.types';
+import { liveInfo, MediaUrlResponse, PreviewPosition, TranscriptionJob } from '../../../../../../core/services/transcriptions/transcriptions.types';
 import { Transcriptions as TranscriptionsService } from '../../../../../../core/services/transcriptions/transcriptions';
 import { ToastService } from '../../../../../../core/services/toast/toast';
 
@@ -24,6 +24,7 @@ type ActiveMedia = MediaUrlResponse & {
 })
 export class TranscriptionsTable implements OnChanges, OnDestroy {
   @Input() jobs: TranscriptionJob[] = [];
+  readonly liveInfo = liveInfo;
 
   private transcriptionsService = inject(TranscriptionsService);
   private toast = inject(ToastService);
@@ -98,6 +99,7 @@ export class TranscriptionsTable implements OnChanges, OnDestroy {
   }
 
   async playJobMedia(job: TranscriptionJob): Promise<void> {
+    if (liveInfo(job)?.hasAudio === false) return;
     if (job.statusId !== 3 || this.loadingMediaJobId() === job.id) return;
     const player = this.player?.nativeElement;
     if (this.selected()?.id === job.id && player && this.activeMedia()) {
