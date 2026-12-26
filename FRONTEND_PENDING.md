@@ -15,7 +15,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Roles/admin no existen aun en contrato frontend. Admin aporta valor si se necesita soporte operativo/auditoria multiusuario; no es imprescindible para un MVP self-service simple.
 - Centrifugo esta implementado en frontend para eventos de jobs, pero el handshake público devolvió `101` desde ambos dominios de producción y `403` desde `http://localhost:4200`. Falta validar la publicación autenticada.
 - El polling fallback sigue siendo necesario para jobs pendientes incluso cuando Centrifugo exista, porque debe funcionar como safety net.
-- `/dashboard/realtime` consume la configuración y sesión del backend. Falta una sesión real en staging con Speechmatics.
+- `/dashboard/realtime` consume el relay del backend. Recupera el texto confirmado por cuenta en la misma pestaña. El historial de sesiones se sigue en FE-RT-007 y BE-502.
 
 ## Roadmap split
 
@@ -28,7 +28,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 | **Reproducción y lectura** | El listado usa un reproductor compartido. El detalle tiene reproductor arriba y barra compacta, resaltado por palabra, marcas de tiempo por párrafo y acciones de edición junto al párrafo seleccionado. En lectura se puede escuchar desde la marca del párrafo o desde una palabra con marca de tiempo. Para el cierre queda probar audio y video reales en escritorio y móvil, incluido el salto por palabra, la selección de texto, la duración, la repetición y la edición con el teclado abierto. |
 | **Seguimiento de trabajos** | FE-JB-002 está integrado, con verificación autenticada pendiente. Observar con César una publicación real en el canal del usuario, comprobar por separado el polling y verificar que la misma transición genere un solo aviso. |
 | **Extensión de la interfaz** | El menú de cuenta, Mi perfil, Nueva transcripción y Configuración están implementados. La pantalla de Configuración se verificó con teclado en Chrome a 320, 390 y 1280 px. Quedan las pruebas autenticadas de Mi perfil y de carga con archivos reales, y la validación de Configuración entre dispositivos (BE-601). |
-| **Micrófono** | El frontend está integrado con el relay. La prueba de cierre requiere una sesión real en staging que inicie, muestre parciales y finales, detenga la captura y conserve lo ya recibido si se desconecta. |
+| **Micrófono** | Captura y texto confirmados en móvil. Se verificó el último fragmento con el relay real y la recuperación tras cortes simulados en Chrome. Queda repetir el corte y la recuperación en un teléfono físico. |
 
 ### Orden de trabajo acordado · 27 de noviembre de 2026
 
@@ -37,7 +37,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 3. **Eventos de trabajos (FE-JB-002).** Validar con César una publicación en el canal autenticado. Puede avanzar en paralelo con la prueba móvil.
 4. **Mi perfil, Nueva transcripción y Configuración.** Verificar Mi perfil y el envío de audio y video con una cuenta de prueba. Revisar Configuración y comprobar que los valores guardados sigan aplicándose al crear transcripciones.
 5. **Editor (FE-ED-003).** Usar la prueba móvil para decidir si hay que acercar las acciones a la palabra en párrafos largos. La inserción antes y después ya está disponible. La consulta de confianza queda como mejora posterior.
-6. **Micrófono (FE-RT-004).** Validar captura, resultados parciales y finales, cierre y recuperación en staging con el relay habilitado.
+6. **Micrófono (FE-RT-004).** Completar la prueba de interrupción y recuperación en un teléfono físico.
 7. **Separación de hablantes en archivos (FE-NT-005 y BE-204).** Dejar para el final, después de los demás pendientes del roadmap.
 
 ### Cuenta · revisión del frontend del 27 de noviembre de 2026
@@ -66,7 +66,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - `FE-JB-002`: validar la recepción por WebSocket con un trabajo de prueba y una sesión autenticada.
 - `FE-AD-001` y `FE-AD-002`: admin/roles dependen de `BE-801` y `BE-802` si producto aprueba esa capacidad.
 - `FE-ST-005`: indicadores reales dependen de contratos/capabilities backend o acuerdo manual de estado.
-- `FE-RT-004`: habilitar el relay y validar Speechmatics Realtime en staging (`BE-501/503/504`).
+- `FE-RT-004`: completar las pruebas de Speechmatics Realtime en staging (`BE-501/503/504`).
 
 ### Local ahora, backend eventualmente
 - Idioma, modelo y autoguardado se guardan en la cuenta. localStorage conserva los valores anteriores que el usuario puede importar.
@@ -209,20 +209,21 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 
 Al detener, se libera el micrófono y se espera el texto final antes de cerrar. Una reconexión manual abre una sesión nueva. Copiar y descargar usan el texto confirmado. Si la configuración responde `503`, la pantalla avisa que el micrófono aún no está habilitado en ese entorno.
 
-**Pendiente de cierre.** Habilitar el relay en staging y validar permisos, audio, texto parcial y final, detención y corte de red en móvil y escritorio con Speechmatics. [Contrato de BE-501](BACKEND_PENDING.md#be-501--sesión-y-websocket-para-el-micrófono)
+**Pruebas en staging.** El 3 de diciembre de 2026 el usuario confirmó captura y transcripción real en móvil. La API autenticada respondió `200` al consultar la configuración y `201` al crear una sesión. En una prueba posterior con voz sintética, el relay envió dos resultados finales tras `EndOfStream`, incluida la última palabra, antes de `EndOfTranscript`. [Contrato de BE-501](BACKEND_PENDING.md#be-501--sesión-y-websocket-para-el-micrófono)
 
-### FE-RT-007 - Persist realtime session result (optional)
-- Priority: `P3`
-- Estimate: `M`
-- Status: `Backlog / product decision`
-- Backend dependency: `BE-502`
-- Why:
-  - no es necesario si el modulo Realtime solo muestra transcripcion en vivo.
-  - si se quiere historial, el FE debe guardar finales acumulados y posiblemente `results[]` al cerrar.
-- Scope if approved:
-  - construir payload final desde `AddTranscript.results`
-  - enviar al backend al detener o al recibir `EndOfTranscript`
-  - mostrar sesion realtime guardada en historial si backend la modela como job
+### FE-RT-007 · Historial y editor para sesiones en vivo
+
+**Propuesta para discutir · 3 de diciembre de 2026.** El borrador temporal del frontend permite recuperar el texto confirmado en la misma pestaña. Para abrirlo desde otros dispositivos o desde «Mis transcripciones» hace falta persistirlo en la cuenta. El relay tampoco conserva audio.
+
+- **Primera entrega, con BE-502.** Ofrecer «Guardar en mis transcripciones» tras recibir los últimos resultados. Conservar los `AddTranscript.results[]` con marcas de tiempo y separar los parciales. Mostrar origen «En vivo» en el listado y abrir el detalle compartido para leer, editar, renombrar, copiar, exportar y eliminar. Definir qué hacer con una sesión interrumpida y con varias conexiones tras pulsar «Continuar transcripción».
+- **Audio opcional.** Mostrar «Guardar también el audio» antes de iniciar. Si existe grabación, reutilizar el reproductor y el salto por palabra. Para sesiones de solo texto, presentar el detalle sin controles de reproducción. Evaluar exportación SRT/VTT usando las marcas de tiempo.
+- **Opciones posteriores.** Evaluar preferencias de idioma, vocabulario para nombres y siglas, traducción en vivo y resumen al terminar. Empezar por una opción de vocabulario si el foco son entrevistas y clases. La diarización queda al final del roadmap. [API de Speechmatics Realtime](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket)
+
+### Vista en vivo y recuperación temporal
+
+- La barra de captura mantiene el tiempo y «Detener» visibles. El texto sigue el dictado mientras se lee al final. Al detener, «Copiar» y «Descargar .txt» esperan el último fragmento.
+- La pantalla guarda en `sessionStorage` un borrador por cuenta con texto confirmado, idioma y estado de exportación. Volver a la vista o recargar en esa pestaña recupera el texto. «Continuar» añade al final. «Nueva» pide confirmación para borrar el borrador.
+- Durante la captura o con texto pendiente de exportar, la navegación pide confirmación y se solicita el aviso de cierre del navegador. «Detener y salir» espera el cierre del relay. Si falla el cierre o el navegador no puede conservar el resultado, la pantalla permite exportarlo antes de salir.
 
 ---
 
@@ -502,13 +503,9 @@ Al detener, se libera el micrófono y se espera el texto final antes de cerrar. 
 - Priority: `P0`
 - Estimate: `M`
 - Status: `Partial`
-- Actual:
-  - create
-  - estado error simulado
-- Pendiente:
-  - start/stop/retry
-  - parciales/finales
-  - validaciones de config
+- Jest cubre configuración deshabilitada, cierre tardío, tiempo de espera agotado, reconexión, aislamiento de borradores por cuenta y salida durante la captura.
+- En Chrome se probaron anchos de 320, 390, 740 y 1280 px con audio y eventos simulados. Se revisaron textos largos, permisos denegados, cierre al navegar, pérdida de conexión, recuperación tras recarga, descarga y borrado.
+- Pendiente de validación en teléfono físico con una interrupción de red durante el dictado y otra al detener.
 
 ### FE-QA-003 - Event store and job status update tests
 - Priority: `P1`

@@ -9,7 +9,7 @@ Este board define lo pendiente de backend para soportar primero los **jobs batch
 ## Decisiones actuales · 2026-11-26
 
 - **Seguimiento del 27 de noviembre de 2026.** Los videos MP4 pueden llegar con `durationSeconds: 0`. El cálculo para nuevos MP4 y MOV está integrado en el backend. La recuperación de los históricos queda pendiente en BE-109. La presentación de duraciones desconocidas se sigue en FE-MD-002. [Tablero del backend](https://github.com/cedaesca/transcriptor/blob/b4a33e0/docs/BACKEND_PENDING.md#be-109--duración-de-videos-mp4) · [Tablero del frontend](FRONTEND_PENDING.md#fe-md-002--duración-desconocida-en-listado-y-detalle)
-- **Seguimiento del 2 de diciembre de 2026.** BE-107 está entregado y el frontend consume `media-url`. Quedan la verificación del almacenamiento en staging y la prueba con archivos reales. En Centrifugo queda verificar la publicación autenticada, el polling por separado, un solo aviso por transición y el origen de desarrollo `http://localhost:4200`. El relay del micrófono (BE-501) está integrado. Queda habilitarlo y probar una sesión real en staging.
+- **Seguimiento del 2 de diciembre de 2026.** BE-107 está entregado y el frontend consume `media-url`. Quedan la verificación del almacenamiento en staging y la prueba con archivos reales. En Centrifugo queda verificar la publicación autenticada, el polling por separado, un solo aviso por transición y el origen de desarrollo `http://localhost:4200`. El relay del micrófono (BE-501) está integrado. El 3 de diciembre se confirmó una transcripción real en móvil. Quedan las pruebas de cierre.
 
 - `retry failed job` queda fuera de scope por ahora. No hay valor claro ni contrato simple con Speechmatics. Si un job falla, se revisara mas adelante si conviene crear un job nuevo desde el archivo/config original, pero no se implementa endpoint retry ahora.
 - Summarization y translation de Speechmatics Batch ya fueron entregados por backend con validacion. FE ya envia configuracion opcional y renderiza `summary`, `translations` y errores si backend los devuelve.
@@ -445,11 +445,11 @@ FE tambien consume auth/profile fuera de este board:
 
 ## EPIC E: Speechmatics Realtime Dashboard Backend
 
-El contrato y los límites siguientes son referencias para la integración. En la copia local de `master` no se encontraron las rutas de configuración, sesión o stream. El 2026-11-26, `GET https://api.transcriptor.space/api/transcription/realtime/config` sin credenciales devolvió `404`. Falta identificar la rama o despliegue y verificar una sesión real.
+La pantalla en vivo usa un WebSocket propio de la API. Centrifugo mantiene el seguimiento de los trabajos batch.
 
 ### BE-501 · Sesión y WebSocket para el micrófono
 
-**Integrado en `master` · 2 de diciembre de 2026.** El relay de Speechmatics Realtime tiene rutas propias. Centrifugo sigue notificando el estado de trabajos batch por `POST /api/realtime/token`. El frontend consume el contrato. Falta una sesión real en staging con el relay habilitado. [Protocolo Realtime de Speechmatics](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket)
+**Validado parcialmente en staging · 3 de diciembre de 2026.** El relay está desplegado e integrado con la pantalla. El usuario confirmó captura y texto real en móvil. Con la cuenta de prueba, la configuración respondió `200` y la creación de sesión respondió `201`. Una prueba posterior con voz sintética confirmó parciales y dos finales tras `EndOfStream`. Queda repetir el corte de red en un teléfono físico. [Protocolo Realtime de Speechmatics](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket)
 
 | Operación | Contrato |
 | --- | --- |
@@ -471,17 +471,18 @@ El servidor construye `StartRecognition` con el idioma validado, audio PCM y res
 - Hasta 10 credenciales en 15 minutos, con `429` y `Retry-After` al superar ese ritmo. Hasta dos conexiones activas por cuenta. Si el usuario alcanza ese límite entre la emisión y la conexión, el socket cierra con `4429`.
 - La API rechaza una credencial caducada o usada con `401` antes del upgrade. El socket cierra con `4408` al llegar a dos horas y `4409` después de cinco minutos sin audio. `1013` indica saturación de la conexión o cuota del proveedor y `1011` un fallo interno o del proveedor. Los códigos y motivos cortos permiten al frontend mostrar mensajes propios.
 - El proceso verifica el encabezado `Origin` en el upgrade y envía un ping cada 30 segundos. El listado de orígenes en producción se toma de `FRONTEND_ALLOWED_ORIGINS`. Los registros del relay incluyen solo identificador de sesión y motivo de cierre. El proxy debe evitar registrar la query con el token.
-- Para staging, habilitar `SPEECHMATICS_LIVE_ENABLED=true`, comprobar que `SPEECHMATIC_API_KEY` tiene acceso a Realtime y confirmar que el proxy del **dominio de la API** reenvía WebSocket. El WebSocket saliente apunta a `global.rt.speechmatics.com`. La configuración queda desactivada por defecto.
+- Staging habilita temporalmente `SPEECHMATICS_LIVE_ENABLED=true` en el Compose desde [5d94b13](https://github.com/cedaesca/transcriptor/commit/5d94b13). Tras la prueba, registrar el valor deseado en el `.env` del VPS y retirar la línea temporal. El proxy del dominio de la API recibe el WebSocket. La API conecta a `global.rt.speechmatics.com`. El valor predeterminado de la aplicación sigue siendo `false`.
 - Las credenciales y los límites viven en memoria. Esta versión requiere una sola instancia de la API. Si se añaden réplicas, trasladar el estado a un almacén compartido antes de habilitar la función.
 
-### BE-502 - Persist realtime session result
-- Priority: `P3`
-- Status: `Backlog`
-- Description:
-  - guardar resultado final de una sesion Speechmatics Realtime como job historico interno.
-- Notes:
-  - No es requerido para el MVP de transcripcion en vivo si solo se muestra texto en pantalla.
-  - Si producto quiere historial, backend necesita endpoint separado para que FE suba finales acumulados/resultados al cerrar sesion.
+### BE-502 · Historial de sesiones en vivo
+
+**Propuesta para discutir · 3 de diciembre de 2026.** El relay actual reenvía resultados y audio. El frontend recupera un borrador de texto por cuenta en la misma pestaña. La persistencia en el historial requiere este contrato.
+
+- **Primera entrega.** Acordar cómo capturar los `AddTranscript.results[]` definitivos, guardarlos a petición de la cuenta y devolver un identificador que abra el detalle compartido. Persistir propietario, origen «En vivo», título, idioma y metadatos disponibles, con audio opcional. Elegir si se adapta la entidad existente o se unifica su lectura con un registro nuevo. Evitar exigir un identificador de Speechmatics Batch.
+- **Contrato para frontend.** Mantener listado, detalle, edición, renombrado y borrado. Definir cómo identificar ausencia de audio, cómo deduplicar reintentos de guardado y cómo representar un resultado incompleto tras un corte. Si una transcripción abarca varias conexiones, definir la identidad y las marcas de tiempo de cada tramo.
+- **Audio opcional.** Acordar almacenamiento, formato reproducible, retención y borrado junto con la transcripción. Reutilizar `media-url` si hay grabación. Acordar qué se conserva cuando falla la subida de audio o se corta el stream.
+- **Funciones posteriores.** Validar idiomas, modelos y pares de traducción antes de ampliar `StartRecognition`. Añadir vocabulario personalizado y reenviar eventos de traducción si se aprueban. Para resumen o capítulos tras finalizar, definir un procesamiento adicional. La diarización queda al final del roadmap. [API de Realtime](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket) · [Funciones por modo](https://docs.speechmatics.com/deployments#feature-availability)
+
 
 ---
 
