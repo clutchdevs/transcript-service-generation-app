@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { ResolveFn, Routes } from '@angular/router';
 import type { TranscriptionDetail } from './pages/transcription-detail/transcription-detail';
+import type { Realtime } from './pages/realtime/realtime';
 import { authGuard } from '../../core/guards/auth/auth.guard';
 import { AppSettingsService } from '../../core/services/app-settings/app-settings';
 
@@ -37,6 +38,7 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'realtime',
+        canDeactivate: [(page: Realtime) => page.canLeave()],
         loadComponent: () => import('./pages/realtime/realtime').then((m) => m.Realtime),
       },
       {

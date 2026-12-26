@@ -119,7 +119,7 @@ export class TranscriptionLive {
       const socket = new WebSocket(this.streamUrl(data));
       session.socket = socket;
       socket.onmessage = event => this.receive(session, event.data);
-      socket.onerror = () => this.fail(session, 'No pudimos conectar con la transcripción en vivo.');
+      socket.onerror = () => this.fail(session, this.connectionMessage());
       socket.onclose = event => this.fail(session, this.closeMessage(event));
       session.node.port.onmessage = event => this.sendAudio(session, event.data.pcm, event.data.final, config.audio.maxChunkBytes);
       session.node.onprocessorerror = () => this.fail(session, 'Se interrumpió la captura del micrófono.');
@@ -128,20 +128,34 @@ export class TranscriptionLive {
     }
   }
 
-  stop(): void {
+  connectionLost(): void {
+    if (this.session) this.fail(this.session, this.connectionMessage());
+  }
+
+  clearTranscript(): void {
+    if (this.running()) return;
+    this.final.set([]);
+    this.state.set('idle');
+    if (this.config()) this.issue.set('');
+  }
+
+  async stop(): Promise<void> {
     const session = this.session;
-    if (!session || this.state() === 'finishing') return;
+    if (!session) return;
+    if (this.state() === 'finishing') return firstValueFrom(session.end);
     if (this.state() !== 'live') {
       this.release(session);
       this.state.set('idle');
       return;
     }
 
+    const ended = firstValueFrom(session.end);
     this.state.set('finishing');
     session.node?.port.postMessage('flush');
     session.mic?.getTracks().forEach(track => track.stop());
     session.flushDeadline = setTimeout(() => this.endStream(session), 500);
-    session.deadline = setTimeout(() => this.fail(session, 'No llegó el cierre de la sesión. El texto confirmado se conserva.'), 17000);
+    session.deadline = setTimeout(() => this.fail(session, 'El cierre tardó demasiado. Puede faltar el último fragmento.'), 17000);
+    return ended;
   }
 
   private streamUrl(ticket: LiveTicket | undefined): string {
@@ -252,13 +266,22 @@ export class TranscriptionLive {
     return 'No pudimos iniciar la transcripción. Puedes volver a intentarlo.';
   }
 
+  private connectionMessage(): string {
+    if (this.state() === 'connecting' || this.state() === 'requesting') {
+      return 'No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.';
+    }
+    return this.final().length
+      ? 'Se perdió la conexión. El texto confirmado sigue disponible. Puede faltar el último fragmento.'
+      : 'Se perdió la conexión antes de confirmar el texto. Vuelve a iniciar el micrófono.';
+  }
+
   private closeMessage(event: CloseEvent): string {
     switch (event.code) {
       case 4408: return 'La sesión alcanzó su duración máxima.';
       case 4409: return 'La sesión se cerró después de un periodo sin audio.';
       case 4429: return 'Se alcanzó el límite de sesiones activas.';
       case 1013: return 'El servicio está ocupado. Inténtalo de nuevo en unos segundos.';
-      default: return 'Se perdió la conexión. El texto confirmado se conserva.';
+      default: return this.connectionMessage();
     }
   }
 }

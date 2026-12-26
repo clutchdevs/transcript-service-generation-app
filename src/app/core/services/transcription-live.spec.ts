@@ -96,14 +96,18 @@ describe('TranscriptionLive', () => {
     webSocket.receive({ message: 'AddPartialTranscript', metadata: { transcript: 'Hola' } });
     expect(live.partial()).toBe('Hola');
 
-    live.stop();
+    const stopped = live.stop();
+    expect(live.state()).toBe('finishing');
     expect(micStop).toHaveBeenCalled();
     expect(port.postMessage).toHaveBeenCalledWith('flush');
     expect(webSocket.close).not.toHaveBeenCalled();
     port.onmessage!({ data: { pcm: new ArrayBuffer(2), final: true } });
+    expect(webSocket.send).toHaveBeenNthCalledWith(2, expect.any(ArrayBuffer));
     expect(webSocket.send).toHaveBeenLastCalledWith('{"message":"EndOfStream"}');
     webSocket.receive({ message: 'AddTranscript', metadata: { transcript: 'Hola.' } });
+    expect(live.state()).toBe('finishing');
     webSocket.receive({ message: 'EndOfTranscript' });
+    await stopped;
 
     expect(live.final()).toEqual(['Hola.']);
     expect(live.partial()).toBe('');
@@ -125,6 +129,50 @@ describe('TranscriptionLive', () => {
     await live.start('en');
     expect(post).toHaveBeenCalledTimes(2);
     expect(live.final()).toEqual(['First.']);
+  });
+
+  it('keeps a late final when the connection drops before EndOfTranscript and ignores stale events', async () => {
+    await live.start('es');
+    webSocket.receive({ message: 'RecognitionStarted' });
+    const staleMessage = webSocket.onmessage!;
+    const stopped = live.stop();
+    port.onmessage!({ data: { pcm: new ArrayBuffer(0), final: true } });
+    webSocket.receive({ message: 'AddTranscript', metadata: { transcript: 'Última frase.' } });
+    webSocket.receive({ message: 'AddPartialTranscript', metadata: { transcript: 'Dato provisional' } });
+    live.connectionLost();
+    await stopped;
+
+    expect(live.state()).toBe('error');
+    expect(live.issue()).toContain('Se perdió la conexión');
+    expect(live.partial()).toBe('');
+    expect(webSocket.close).toHaveBeenCalled();
+    await live.start('es');
+    webSocket.receive({ message: 'RecognitionStarted' });
+    staleMessage({ data: JSON.stringify({ message: 'AddTranscript', metadata: { transcript: 'Duplicada.' } }) });
+    webSocket.receive({ message: 'AddTranscript', metadata: { transcript: 'Continuación.' } });
+    expect(live.final()).toEqual(['Última frase.', 'Continuación.']);
+  });
+
+  it('sends one end signal and releases the microphone if the worklet and relay stop responding', async () => {
+    jest.useFakeTimers();
+    try {
+      await live.start('es');
+      webSocket.receive({ message: 'RecognitionStarted' });
+      webSocket.receive({ message: 'AddTranscript', metadata: { transcript: 'Confirmado.' } });
+      const stops = [live.stop(), live.stop()];
+      jest.advanceTimersByTime(500);
+      expect(webSocket.send).toHaveBeenCalledWith('{"message":"EndOfStream"}');
+      port.onmessage!({ data: { pcm: new ArrayBuffer(2), final: true } });
+      expect(webSocket.send).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(17000);
+      await Promise.all(stops);
+      expect(micStop).toHaveBeenCalled();
+      expect(live.state()).toBe('error');
+      expect(live.final()).toEqual(['Confirmado.']);
+      expect(live.issue()).toContain('último fragmento');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('releases permission granted after cancellation without opening a session', async () => {
