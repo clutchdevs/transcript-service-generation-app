@@ -2,6 +2,8 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { Subject, firstValueFrom, takeUntil, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Api } from './api/api';
+import { LiveDraft, LiveHistoryConfig, LiveRecording, SavedLiveJob, offsetResults, untimedResults } from './live-draft';
+import { TranscriptResult } from './transcriptions/transcriptions.types';
 
 const LIVE_PATH = '/api/transcription/realtime';
 const MAX_BUFFERED_BYTES = 128 * 1024;
@@ -9,6 +11,7 @@ const MAX_BUFFERED_BYTES = 128 * 1024;
 export type LiveState = 'idle' | 'requesting' | 'connecting' | 'live' | 'finishing' | 'error';
 interface LiveConfig {
   languages: string[];
+  history?: LiveHistoryConfig;
   audio: { encoding: string; channels: number; sampleRates: number[]; maxChunkBytes: number };
 }
 interface LiveTicket {
@@ -17,6 +20,9 @@ interface LiveTicket {
 }
 interface LiveSession {
   end: Subject<void>;
+  offset: number;
+  samples: number;
+  started?: boolean;
   context?: AudioContext;
   mic?: MediaStream;
   node?: AudioWorkletNode;
@@ -32,6 +38,9 @@ export class TranscriptionLive {
   private readonly api = inject(Api);
   private readonly destroyRef = inject(DestroyRef);
   private session: LiveSession | null = null;
+  private recording?: LiveRecording;
+  private draftId: string = crypto.randomUUID();
+  private results: TranscriptResult[] = [];
 
   readonly config = signal<LiveConfig | null>(null);
   readonly loadingConfig = signal(false);
@@ -40,10 +49,17 @@ export class TranscriptionLive {
   readonly running = computed(() => this.state() !== 'idle' && this.state() !== 'error');
   readonly partial = signal('');
   readonly final = signal<string[]>([]);
+  readonly duration = signal(0);
+  readonly interrupted = signal(false);
+  readonly audioUrl = signal('');
+  readonly recordingFull = signal(false);
+  readonly saving = signal(false);
+  readonly saved = signal<SavedLiveJob | null>(null);
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       if (this.session) this.release(this.session);
+      this.revokeAudio();
     });
   }
 
@@ -69,25 +85,27 @@ export class TranscriptionLive {
     }
   }
 
-  async start(language: string): Promise<void> {
+  async start(language: string, keepAudio = false): Promise<void> {
     const config = this.config();
-    if (this.running() || !config?.languages.includes(language)) return;
+    if (this.running() || this.saving() || this.saved() || this.recordingFull() || !config?.languages.includes(language)) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined' || typeof AudioWorkletNode === 'undefined') {
       this.issue.set('Este navegador no permite capturar audio para la transcripción en vivo.');
       this.state.set('error');
       return;
     }
 
-    const session: LiveSession = { end: new Subject<void>() };
+    const session: LiveSession = { end: new Subject<void>(), offset: this.duration(), samples: 0 };
     this.session = session;
     this.state.set('requesting');
     this.issue.set('');
     this.partial.set('');
 
     try {
-      const context = new AudioContext();
+      const record = !!this.recording || (keepAudio && !this.final().length && !!config.history);
+      const rate = record ? config.history?.recordingRate : undefined;
+      const context = new AudioContext(rate ? { sampleRate: rate } : undefined);
       session.context = context;
-      if (!config.audio.sampleRates.includes(context.sampleRate)) {
+      if (!config.audio.sampleRates.includes(context.sampleRate) || (rate && context.sampleRate !== rate)) {
         throw new Error('Unsupported sample rate');
       }
       const micRequest = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false })
@@ -118,6 +136,7 @@ export class TranscriptionLive {
       if (this.session !== session) return;
       const socket = new WebSocket(this.streamUrl(data));
       session.socket = socket;
+      if (record && config.history) this.recording ??= new LiveRecording(config.history);
       socket.onmessage = event => this.receive(session, event.data);
       socket.onerror = () => this.fail(session, this.connectionMessage());
       socket.onclose = event => this.fail(session, this.closeMessage(event));
@@ -133,10 +152,60 @@ export class TranscriptionLive {
   }
 
   clearTranscript(): void {
-    if (this.running()) return;
+    if (this.running() || this.saving()) return;
+    this.revokeAudio();
+    this.recording = undefined;
+    this.recordingFull.set(false);
+    this.duration.set(0);
+    this.interrupted.set(false);
+    this.saved.set(null);
+    this.results = [];
+    this.draftId = crypto.randomUUID();
     this.final.set([]);
     this.state.set('idle');
     if (this.config()) this.issue.set('');
+  }
+
+  snapshot(): LiveDraft {
+    return {
+      draftId: this.draftId,
+      durationSeconds: this.duration(),
+      interrupted: this.interrupted(),
+      results: this.results.length ? this.results : untimedResults(this.final().join(' ')),
+    };
+  }
+
+  restore(text: string, draft?: LiveDraft): void {
+    this.final.set([text]);
+    this.results = Array.isArray(draft?.results) && draft.results.length ? draft.results : untimedResults(text);
+    if (draft?.draftId) this.draftId = draft.draftId;
+    this.duration.set(draft?.durationSeconds ?? 0);
+    this.interrupted.set(!!draft?.interrupted);
+  }
+
+  async save(language: string, title: string, withAudio: boolean): Promise<SavedLiveJob | undefined> {
+    if (this.saving() || this.running() || !this.final().length || this.saved() || !this.config()?.history) return;
+    this.saving.set(true);
+    try {
+      const body = new FormData();
+      body.set('draft', JSON.stringify({ ...this.snapshot(), language, title }));
+      if (withAudio) {
+        const audio = this.recording?.wav();
+        if (!audio) throw new Error('Missing recording');
+        body.set('audio', audio, 'recording.wav');
+      }
+      const { data } = await firstValueFrom(this.api.post<SavedLiveJob>(LIVE_PATH + '/history', body).pipe(timeout(120000)));
+      if (!data?.id || (withAudio && !data.hasAudio)) throw new Error('Missing saved result');
+      this.saved.set(data);
+      return data;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private revokeAudio(): void {
+    if (this.audioUrl()) URL.revokeObjectURL(this.audioUrl());
+    this.audioUrl.set('');
   }
 
   async stop(): Promise<void> {
@@ -170,13 +239,16 @@ export class TranscriptionLive {
   private receive(session: LiveSession, raw: unknown): void {
     if (this.session !== session || typeof raw !== 'string') return;
     try {
-      const payload = JSON.parse(raw) as { message?: string; metadata?: { transcript?: string } };
+      const payload = JSON.parse(raw) as { message?: string; metadata?: { transcript?: string }; results?: TranscriptResult[] };
       switch (payload?.message) {
         case 'RecognitionStarted':
           if (this.state() !== 'connecting') return;
           clearTimeout(session.deadline);
           session.source!.connect(session.node!);
           session.node!.connect(session.context!.destination);
+          session.started = true;
+          this.draftId = crypto.randomUUID();
+          this.revokeAudio();
           this.state.set('live');
           break;
         case 'AddPartialTranscript':
@@ -184,7 +256,12 @@ export class TranscriptionLive {
           break;
         case 'AddTranscript': {
           const text = payload.metadata?.transcript?.trim();
-          if (text) this.final.update(segments => [...segments, text]);
+          if (text) {
+            const tokens = payload.results?.length ? offsetResults(payload.results, session.offset) : untimedResults(text);
+            this.results.push(...tokens);
+            this.duration.set(this.elapsed(session));
+            this.final.update(segments => [...segments, text]);
+          }
           this.partial.set('');
           break;
         }
@@ -206,7 +283,15 @@ export class TranscriptionLive {
       return;
     }
     try {
-      if (pcm.byteLength) session.socket.send(pcm);
+      const frame = this.recording?.append(pcm) ?? pcm;
+      if (frame.byteLength) {
+        session.samples += frame.byteLength / 2;
+        session.socket.send(frame);
+      }
+      if (this.recording?.full) {
+        this.recordingFull.set(true);
+        if (this.state() === 'live') void this.stop();
+      }
       if (final) this.endStream(session);
     } catch {
       this.fail(session, 'Se perdió la conexión mientras enviábamos audio.');
@@ -227,13 +312,28 @@ export class TranscriptionLive {
 
   private fail(session: LiveSession, message: string): void {
     if (this.session !== session) return;
+    if (session.started) this.interrupted.set(true);
     this.release(session);
     this.issue.set(message);
     this.state.set('error');
   }
 
+  private elapsed(session: LiveSession): number {
+    return session.offset + session.samples / session.context!.sampleRate;
+  }
+
   private release(session: LiveSession): void {
     this.session = null;
+    if (session.started) {
+      this.duration.set(this.elapsed(session));
+      const audio = this.recording?.wav();
+      if (audio) this.audioUrl.set(URL.createObjectURL(audio));
+    }
+    if (!this.final().length && !this.audioUrl()) {
+      this.recording = undefined;
+      this.duration.set(0);
+      this.interrupted.set(false);
+    }
     session.end.next();
     session.end.complete();
     clearTimeout(session.deadline);
@@ -258,7 +358,12 @@ export class TranscriptionLive {
     const name = (error as { name?: string } | null)?.name;
     if (name === 'NotAllowedError' || name === 'SecurityError') return 'Permite el acceso al micrófono en el navegador para continuar.';
     if (name === 'NotFoundError' || name === 'NotReadableError') return 'No pudimos usar el micrófono. Comprueba que esté conectado y disponible.';
-    if (this.errorStatus(error) === 429) return 'Se alcanzó el límite de sesiones. Cierra otra sesión o inténtalo más tarde.';
+    if (this.errorStatus(error) === 429) {
+      const reason = (error as { raw?: { code?: string } })?.raw?.code;
+      return reason === 'rate_limit'
+        ? 'Has iniciado varias sesiones seguidas. Espera unos minutos antes de volver a intentarlo.'
+        : 'Se alcanzó el límite de sesiones. Cierra otra sesión o inténtalo más tarde.';
+    }
     if (this.errorStatus(error) === 503) {
       this.config.set(null);
       return 'La transcripción por micrófono todavía no está habilitada en este entorno.';

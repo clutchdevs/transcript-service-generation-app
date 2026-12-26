@@ -33,6 +33,14 @@ export interface TranscriptionStatus {
   description: string;
 }
 
+export function liveInfo(job: TranscriptionJob | null) {
+  if (job?.metadata?.['source'] !== 'realtime') return null;
+  return {
+    hasAudio: job.metadata['hasAudio'] === true,
+    interrupted: job.metadata['interrupted'] === true,
+  };
+}
+
 export const TRANSCRIPTION_STATUSES: TranscriptionStatus[] = [
   { id: 1, name: 'OK', description: 'Transcripción aceptada' },
   { id: 2, name: 'Pendiente', description: 'Transcripción pendiente' },
@@ -89,6 +97,7 @@ export interface TranscriptAlternative {
 }
 
 export interface TranscriptResult {
+  untimed?: boolean;
   alternatives: TranscriptAlternative[];
   end_time: number;
   start_time: number;
