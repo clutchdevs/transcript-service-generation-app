@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { Api } from '../../../../core/services/api/api';
 import { Auth } from '../../../../core/services/auth/auth';
 
@@ -9,6 +9,7 @@ describe('Realtime', () => {
   let component: Realtime;
   let fixture: ComponentFixture<Realtime>;
   let getConfig: jest.Mock;
+  let post: jest.Mock;
   let userId: string;
 
   function openPage(): void {
@@ -19,16 +20,17 @@ describe('Realtime', () => {
 
   beforeEach(async () => {
     userId = 'owner';
+    post = jest.fn();
     getConfig = jest.fn().mockReturnValue(of({
-      success: true, data: { languages: ['es', 'en'], audio: {
+      success: true, data: { history: { recordingRate: 16000, maxRecordingSeconds: 2400 }, languages: ['es', 'en'], audio: {
         encoding: 'pcm_s16le', channels: 1, sampleRates: [48000], maxChunkBytes: 65536,
       } },
     }));
     await TestBed.configureTestingModule({
       imports: [Realtime],
       providers: [
-        { provide: Api, useValue: { get: getConfig } },
-        { provide: Auth, useValue: { user: () => ({ id: userId }), isAuthenticated: () => true } },
+        { provide: Api, useValue: { get: getConfig, post } },
+        { provide: Auth, useValue: { user: () => ({ id: userId }), isAuthenticated: () => true, ensureProfile: jest.fn() } },
       ],
     }).compileComponents();
 
@@ -40,6 +42,77 @@ describe('Realtime', () => {
     fixture.destroy();
     sessionStorage.clear();
     jest.restoreAllMocks();
+  });
+
+  it('waits for a late account profile before restoring and saving the draft', async () => {
+    fixture.destroy();
+    sessionStorage.setItem('realtime.draft.owner', JSON.stringify({ text: 'Primera entrevista.' }));
+    userId = '';
+    const ensure = TestBed.inject(Auth).ensureProfile as jest.Mock;
+    ensure.mockImplementationOnce(async () => { await Promise.resolve(); userId = 'owner'; });
+    openPage();
+    expect(component.live.config()).toBeNull();
+    await ensure.mock.results[0].value;
+    await fixture.whenStable();
+    expect(component.text()).toBe('Primera entrevista.');
+    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: false } }));
+    await component.save();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(component.live.saved()?.id).toBe('saved');
+    expect(component.canLeave()).toBe(true);
+    expect(sessionStorage.getItem('realtime.draft.owner')).toBeNull();
+    component.newSession();
+    expect(component.text()).toBe('');
+    expect(component.resetOpen()).toBe(false);
+  });
+
+  it('does not erase the previous message until Save and start receives its confirmation', async () => {
+    component.live.final.set(['Entrevista.']);
+    component.newSession();
+    expect(component.resetOpen()).toBe(true);
+    const pending = new Subject<unknown>();
+    post.mockReturnValueOnce(pending);
+    const saving = component.save('new');
+    await component.save('new');
+    component.reset();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(component.text()).toBe('Entrevista.');
+    expect(component.canLeave()).toBe(false);
+    pending.next({ data: { id: 'saved', hasAudio: false } });
+    await saving;
+    expect(component.text()).toBe('');
+    expect(component.live.saved()).toBeNull();
+    expect(component.resetOpen()).toBe(false);
+  });
+
+  it('retains final timings on reload and retries without creating a different draft', async () => {
+    const results = [{ type: 'word' as const, alternatives: [{ content: 'Listo' }], start_time: 1.1, end_time: 1.6 }];
+    component.live.restore('Listo', { draftId: crypto.randomUUID(), results, durationSeconds: 2, interrupted: true });
+    fixture.detectChanges();
+    post.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+    await component.save('new');
+    expect(component.saveError()).toBeTruthy();
+    expect(component.text()).toBe('Listo');
+    const original = JSON.parse(post.mock.calls[0][1].get('draft'));
+    fixture.destroy();
+    openPage();
+    await fixture.whenStable();
+    expect(component.live.interrupted()).toBe(true);
+    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: false } }));
+    const leaving = component.canLeave();
+    await component.save('leave');
+    await expect(leaving).resolves.toBe(true);
+    expect(JSON.parse(post.mock.calls[1][1].get('draft'))).toMatchObject({ draftId: original.draftId, results });
+  });
+
+  it('warns about losing unsaved audio even after the text was exported', async () => {
+    component.live.audioUrl.set('blob:temp');
+    const decision = component.canLeave();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('se perderá el audio temporal');
+    component.finishLeave(false);
+    await expect(decision).resolves.toBe(false);
+    component.live.audioUrl.set('');
   });
 
   it('restores only confirmed text in the same account and clears it on a new transcription', () => {

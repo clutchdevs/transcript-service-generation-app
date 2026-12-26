@@ -1,7 +1,13 @@
 <div class="mx-auto flex min-h-full max-w-3xl flex-col px-4 pt-5 sm:px-8 sm:pt-8">
   <header class="mb-5">
-    <h1 class="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Transcripción en vivo</h1>
-    @if (!live.running() && !text() && live.config()) {
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-xl font-bold tracking-tight text-gray-900 min-[375px]:text-2xl sm:text-3xl">Transcripción en vivo</h1>
+      @if (!live.running() && hasResult()) {
+        <app-button variant="ghost" ariaLabel="Nueva transcripción" icon="M12 5v14M5 12h14"
+          customClasses="border border-slate-300 bg-white !text-slate-800 max-[375px]:!px-3" [disabled]="live.saving()" (clicked)="newSession()">Nueva</app-button>
+      }
+    </div>
+    @if (!live.running() && !hasResult() && live.config()) {
       <p class="mt-2 text-sm text-slate-600">Elige el idioma y habla cuando se active el micrófono.</p>
     }
   </header>
@@ -31,20 +37,74 @@
     </div>
   }
 
-  @if (live.issue()) {
+  @if (live.issue() && !live.saved()) {
     <p role="alert" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">{{ live.issue() }}</p>
   }
 
   <section class="mb-6 flex flex-col rounded-xl border border-slate-200 bg-white" aria-label="Transcripción">
+    @if (!live.running() && hasResult()) {
+      <div class="result-summary border-b border-slate-200 px-4 py-4 sm:px-6">
+        @if (live.audioUrl(); as audio) {
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-800">
+            <span class="font-semibold">Grabación</span>
+            <a [href]="audio" download="transcripcion-en-vivo.wav" class="rounded py-2 font-medium text-indigo-800 underline-offset-4 hover:underline focus-visible:outline-2">Descargar audio</a>
+          </div>
+          <audio controls class="mb-4 h-11 w-full" aria-label="Escuchar grabación" [src]="audio"></audio>
+          @if (!text()) { <p class="mb-3 text-sm text-slate-700">No se confirmó ninguna palabra. Puedes descargar la grabación.</p> }
+        }
+        @if (live.saved()) {
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" class="text-sm font-semibold text-emerald-800">Guardada en Mis transcripciones</p>
+            <app-button (clicked)="openSaved()">Abrir transcripción</app-button>
+          </div>
+          @if (hasUnsavedAudio()) {
+            <p class="mt-2 text-sm text-amber-900">Guardaste solo el texto. Descarga la grabación antes de salir.</p>
+          }
+        } @else {
+          @if (saveError()) {
+            <p role="alert" class="mb-3 text-sm text-amber-900">{{ saveError() }}</p>
+          }
+          @if (live.recordingFull()) {
+            <p role="status" class="mb-3 text-sm text-amber-900">La grabación alcanzó su límite. Guarda el resultado antes de iniciar otra sesión.</p>
+          }
+          @if (lostRecording()) {
+            <p class="mb-3 text-sm text-amber-900">Recuperamos el texto. El audio temporal se perdió al salir de la vista.</p>
+          }
+          @if (live.interrupted() && !live.issue()) {
+            <p class="mb-3 text-sm text-amber-900">Hubo una interrupción. Puede faltar parte de lo que dijiste.</p>
+          }
+          <div class="flex flex-wrap items-center gap-2">
+            @if (canSave()) {
+              <app-button class="grow sm:grow-0" [fullWidth]="true" [loading]="live.saving()" (clicked)="save()">
+                {{ live.saving() ? 'Guardando…' : saveError() ? 'Reintentar guardado' : 'Guardar en Mis transcripciones' }}
+              </app-button>
+              @if (saveError() && hasUnsavedAudio()) {
+                <app-button variant="secondary" [disabled]="live.saving()" (clicked)="save('stay', false)">Guardar solo texto</app-button>
+              }
+            }
+            @if (live.config() && !live.recordingFull()) {
+              <app-button class="grow sm:grow-0" variant="ghost" [fullWidth]="true" [disabled]="live.saving()"
+                icon="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"
+                customClasses="border border-slate-300 !text-slate-800" (clicked)="start()">Continuar</app-button>
+            }
+          </div>
+          @if (text() && live.config()) {
+            <p class="mt-3 text-sm leading-5 text-slate-600">
+              @if (hasUnsavedAudio()) { El audio es temporal hasta que guardes la sesión. }
+              @else { Al continuar, el texto nuevo se añade al final. }
+            </p>
+          }
+        }
+      </div>
+    }
     @if (text() || live.running()) {
       @if (text()) {
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-3"
           [class.result-actions]="!live.running()">
           @if (!live.running()) {
             <p role="status" class="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <span class="size-2 rounded-full" [class.bg-amber-600]="live.state() === 'error'" [class.bg-emerald-600]="live.state() === 'idle'" aria-hidden="true"></span>
-              <span class="max-sm:sr-only">{{ labels[live.state()] }}</span>
-              <span class="sm:hidden" aria-hidden="true">{{ live.state() === 'error' ? 'Borrador' : 'Listo' }}</span>
+              <span class="size-2 rounded-full" [class.bg-amber-600]="live.interrupted()" [class.bg-emerald-600]="!live.interrupted()" aria-hidden="true"></span>
+              {{ live.interrupted() ? 'Incompleta' : 'Texto' }}
             </p>
           } @else {
             <span class="text-sm font-medium text-slate-600">Texto<span class="max-sm:sr-only"> confirmado</span></span>
@@ -69,82 +129,89 @@
       </div>
     }
 
-    @if (text()) {
+    @if (text() && !live.saved() && (live.running() || !savedInTab() || !hasUnsavedAudio())) {
       <div class="px-4 pb-4 text-sm leading-5 text-slate-600 sm:px-6">
         @if (savedInTab()) {
-          Este borrador solo se conserva en esta pestaña.
+          El borrador de texto se conserva en esta pestaña.
         } @else {
           <span role="alert" class="text-amber-900">No pudimos conservar el borrador. Copia o descarga el texto antes de salir.</span>
         }
       </div>
     }
 
-    @if (!live.running()) {
-      <div class="border-slate-200 p-4 sm:p-6" [class.border-t]="text() && !live.issue()"
-        [class.border-b]="text() && live.issue()" [class.order-first]="!!live.issue()">
+    @if (!live.running() && (!hasResult() || !live.config())) {
+      <div class="p-4 sm:p-6">
         @if (live.loadingConfig()) {
           <p role="status" class="text-sm text-slate-600">Comprobando disponibilidad…</p>
-        } @else if (live.config()) {
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <app-select class="min-w-0 flex-1" label="Idioma" [options]="languages()" [(ngModel)]="language" />
-            <div class="flex flex-wrap items-center gap-2">
-              <app-button class="grow" [variant]="text() ? 'secondary' : 'primary'" [fullWidth]="true"
-                icon="M12 2a3 3 0 0 0-3 3v6a3 3 0 1 0 6 0V5a3 3 0 0 0-3-3ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"
-                [customClasses]="text() ? '!bg-indigo-50 !text-indigo-800 border border-indigo-200 hover:!bg-indigo-100' : '!shadow-none min-h-[46px]'"
-                (clicked)="start()">
-                @if (text()) { Continuar<span class="max-sm:sr-only">&nbsp;transcripción</span> }
-                @else { Iniciar micrófono }
-              </app-button>
-              @if (text()) {
-                <app-button variant="ghost" ariaLabel="Nueva transcripción" icon="M12 5v14M5 12h14"
-                  customClasses="border border-slate-300 !text-slate-700" (clicked)="resetOpen.set(true)">Nueva</app-button>
-              }
-            </div>
+        } @else if (live.config(); as config) {
+          <app-select label="Idioma" [options]="languages()" [(ngModel)]="language" />
+          @if (config.history; as history) {
+            <label class="my-4 flex cursor-pointer items-start gap-3 py-1 text-sm leading-5">
+              <input type="checkbox" [(ngModel)]="recordAudio" class="mt-0.5 size-5 shrink-0 accent-indigo-700" />
+              <span>
+                <span class="block font-semibold text-slate-900">Grabar también el audio</span>
+                <span class="mt-1 block text-slate-600">Podrás escucharlo y descargarlo al terminar. Máximo {{ history.maxRecordingSeconds / 60 }} minutos por grabación.</span>
+              </span>
+            </label>
+          }
+          <div class="mt-5 flex flex-col items-start gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:gap-5">
+            <app-button class="w-full shrink-0 sm:w-auto" [fullWidth]="true"
+              icon="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"
+              (clicked)="start()">Iniciar micrófono</app-button>
+            <p class="text-sm leading-5 text-slate-600">
+              @if (config.history) { Al terminar, tú decides si guardas la sesión en tu cuenta. }
+              @else { El texto se conserva en esta pestaña y puedes descargarlo como .txt. }
+            </p>
           </div>
         } @else {
-          <div class="flex flex-wrap gap-2">
-            <app-button variant="secondary" (clicked)="reload()">Comprobar disponibilidad</app-button>
-            @if (text()) {
-              <app-button variant="ghost" customClasses="border border-slate-300" (clicked)="resetOpen.set(true)">Borrar borrador</app-button>
-            }
-          </div>
-        }
-        @if (text() && live.config()) {
-          <p class="mt-3 text-sm text-slate-600">Al continuar, el texto nuevo se añade al final.</p>
-        } @else if (live.config()) {
-          <p class="mt-4 text-sm leading-5 text-slate-600">El texto se conserva en esta pestaña y puedes descargarlo como .txt.</p>
+          <app-button variant="secondary" (clicked)="reload()">Comprobar disponibilidad</app-button>
         }
       </div>
     }
   </section>
 </div>
 
-<app-modal [open]="leaveOpen()" size="sm" title="¿Salir de la transcripción?" (closed)="finishLeave(false)">
+<app-modal [open]="leaveOpen()" [dismissible]="!live.saving()" size="sm" title="¿Salir de la transcripción?" (closed)="finishLeave(false)">
   <p class="text-sm leading-6 text-slate-700" role="status">
     @if (live.state() === 'finishing') {
       Esperando el último fragmento antes de salir…
     } @else if (live.state() === 'live') {
-      Al salir, detendremos el micrófono y esperaremos el último fragmento.
+      @if (recordAudio) { Detén el micrófono para revisar y guardar la grabación antes de salir. }
+      @else { Al salir, detendremos el micrófono y esperaremos el último fragmento. }
     } @else if (live.running()) {
       Se cancelará el inicio del micrófono.
+    } @else if (hasUnsavedAudio()) {
+      Al salir se perderá el audio temporal. Guarda o descarga la grabación antes de salir.
     } @else if (savedInTab()) {
       Puedes volver al borrador desde Realtime en esta pestaña. Descarga el texto si quieres conservarlo al cerrarla.
     } @else {
       Si sales ahora, perderás el texto. Vuelve a la transcripción para copiarlo o descargarlo.
     }
   </p>
-  <div modal-footer class="flex flex-wrap justify-end gap-2">
-    <app-button variant="secondary" (clicked)="finishLeave(false)">Quedarme</app-button>
-    <app-button [disabled]="live.state() === 'finishing'" (clicked)="confirmLeave()">
-      {{ live.state() === 'live' ? 'Detener y salir' : 'Salir' }}
+  <div modal-footer class="grid w-full grid-cols-2 gap-2">
+    @if (canSave()) {
+      <app-button class="col-span-2" [fullWidth]="true" [loading]="live.saving()" (clicked)="save('leave')">Guardar y salir</app-button>
+    }
+    <app-button variant="secondary" [fullWidth]="true" [disabled]="live.saving()" (clicked)="finishLeave(false)">Quedarme</app-button>
+    <app-button [fullWidth]="true" [disabled]="live.state() === 'finishing' || live.saving()"
+      [variant]="canSave() || hasUnsavedAudio() ? 'ghost' : 'primary'"
+      [customClasses]="canSave() || hasUnsavedAudio() ? 'h-full border border-slate-300 !text-slate-800' : ''" (clicked)="confirmLeave()">
+      {{ live.state() === 'live' ? (recordAudio ? 'Detener y revisar' : 'Detener y salir') : hasUnsavedAudio() ? 'Salir sin audio' : 'Salir' }}
     </app-button>
   </div>
 </app-modal>
 
-<app-modal [open]="resetOpen()" size="sm" title="¿Empezar otra transcripción?" (closed)="resetOpen.set(false)">
-  <p class="text-sm leading-6 text-slate-700">Se borrará el texto de esta pestaña. Si quieres conservarlo, cópialo o descárgalo antes de continuar.</p>
-  <div modal-footer class="flex flex-wrap justify-end gap-2">
-    <app-button variant="secondary" (clicked)="resetOpen.set(false)">Cancelar</app-button>
-    <app-button variant="danger" (clicked)="reset()">Borrar y empezar</app-button>
+<app-modal [open]="resetOpen()" [dismissible]="!live.saving()" size="sm" title="¿Empezar otra transcripción?" (closed)="resetOpen.set(false)">
+  <p class="text-sm leading-6 text-slate-700">
+    @if (canSave()) { Puedes guardar esta sesión en Mis transcripciones antes de empezar otra. }
+    @else if (hasUnsavedAudio()) { Se perderá el audio temporal. Descárgalo antes de continuar si quieres conservarlo. }
+    @else { Se borrará el texto de esta pestaña. Cópialo o descárgalo si quieres conservarlo. }
+  </p>
+  <div modal-footer class="grid w-full grid-cols-2 gap-2">
+    @if (canSave()) {
+      <app-button class="col-span-2" [fullWidth]="true" [loading]="live.saving()" (clicked)="save('new')">Guardar y empezar</app-button>
+    }
+    <app-button variant="secondary" [fullWidth]="true" [disabled]="live.saving()" (clicked)="resetOpen.set(false)">Cancelar</app-button>
+    <app-button variant="ghost" [fullWidth]="true" customClasses="!text-red-800 border border-red-200" [disabled]="live.saving()" (clicked)="reset()">Descartar</app-button>
   </div>
 </app-modal>

@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { LANGUAGES } from '../../../../core/integrations/speechmatics/constants';
 import { Auth } from '../../../../core/services/auth/auth';
 import { TranscriptionLive } from '../../../../core/services/transcription-live';
@@ -25,20 +26,27 @@ export class Realtime {
   readonly live = inject(TranscriptionLive);
   private readonly toast = inject(ToastService);
   private readonly auth = inject(Auth);
+  private readonly router = inject(Router);
   private readonly viewport = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly owner = this.auth.user()?.id;
-  private readonly draftKey = 'realtime.draft.' + this.owner;
+  private owner?: string;
+  private get draftKey(): string { return 'realtime.draft.' + this.owner; }
   private readonly exportedText = signal('');
   private leaveDecision?: (leave: boolean) => void;
   private followEnd = true;
 
   language = 'es';
+  recordAudio = false;
+  readonly lostRecording = signal(false);
+  readonly saveError = signal('');
+  readonly canSave = computed(() => !!this.live.config()?.history && !!this.text() && !this.live.running() && !this.live.saved());
+  readonly hasUnsavedAudio = computed(() => !!this.live.audioUrl() && !this.live.saved()?.hasAudio);
+  readonly hasResult = computed(() => !!this.text() || !!this.live.audioUrl());
   readonly languages = computed(() => this.live.config()?.languages.map(value => ({
     value, label: LANGUAGES.find(option => option.value === value)?.label ?? value,
   })) ?? []);
   readonly text = computed(() => this.live.final().join(' '));
-  readonly hasUnexportedText = computed(() => !!this.text() && this.text() !== this.exportedText());
-  private readonly needsConfirmation = computed(() => this.live.running() || this.hasUnexportedText());
+  readonly hasUnexportedText = computed(() => !!this.text() && !this.live.saved() && this.text() !== this.exportedText());
+  private readonly needsConfirmation = computed(() => this.live.running() || this.live.saving() || this.hasUnexportedText() || this.hasUnsavedAudio());
   readonly savedInTab = signal(false);
   readonly leaveOpen = signal(false);
   readonly resetOpen = signal(false);
@@ -53,18 +61,17 @@ export class Realtime {
   };
 
   constructor() {
-    this.restoreDraft();
     void this.reload();
     effect(() => this.persistDraft());
     effect(onCleanup => {
       if (this.live.state() !== 'live') return;
       const started = Date.now();
-      this.elapsedMs.set(0);
-      const timer = setInterval(() => this.elapsedMs.set(Date.now() - started), 1000);
+      const offset = untracked(this.elapsedMs);
+      const timer = setInterval(() => this.elapsedMs.set(offset + Date.now() - started), 1000);
       onCleanup(() => clearInterval(timer));
     });
     afterRenderEffect(() => {
-      if (this.live.state() === 'error') {
+      if (!this.live.running()) {
         this.viewport.scrollTop = 0;
       } else if (this.live.running() && (this.live.partial() || this.text()) && this.followEnd) {
         this.viewport.scrollTop = this.viewport.scrollHeight;
@@ -79,7 +86,42 @@ export class Realtime {
 
   start(): void {
     this.followEnd = true;
-    void this.live.start(this.language);
+    this.saveError.set('');
+    this.elapsedMs.set(Math.round(this.live.duration() * 1000));
+    void this.live.start(this.language, this.recordAudio);
+  }
+
+  newSession(): void {
+    if (this.live.saved() && !this.hasUnsavedAudio()) this.reset();
+    else this.resetOpen.set(true);
+  }
+
+  openSaved(): void {
+    const saved = this.live.saved();
+    if (saved) void this.router.navigate(['/dashboard/transcriptions', saved.id]);
+  }
+
+  async save(next: 'stay' | 'new' | 'leave' = 'stay', withAudio = this.hasUnsavedAudio()): Promise<void> {
+    if (!this.canSave() || this.live.saving() || !this.owner || this.auth.user()?.id !== this.owner) return;
+    this.saveError.set('');
+    const when = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
+    try {
+      const saved = await this.live.save(this.language, 'Sesión del ' + when, withAudio);
+      if (!saved) return;
+      this.persistDraft();
+      this.toast.success(saved.hasAudio ? 'Transcripción y audio guardados.' : 'Transcripción guardada.');
+      if (next === 'new') this.reset();
+      if (next === 'leave') this.finishLeave(true);
+    } catch (error) {
+      this.resetOpen.set(false);
+      if (this.leaveOpen()) this.finishLeave(false);
+      const status = (error as { status?: number })?.status;
+      this.saveError.set(status === 409
+        ? 'Este borrador ya se usó. Revisa Mis transcripciones antes de descartarlo.'
+        : status === 413 ? 'El archivo es demasiado grande. Puedes descargarlo y guardar solo el texto.'
+        : 'No pudimos confirmar el guardado. Conservamos el borrador para que puedas reintentar.');
+      this.viewport.scrollTop = 0;
+    }
   }
 
   beforeUnload(event: BeforeUnloadEvent): void {
@@ -87,6 +129,7 @@ export class Realtime {
   }
 
   canLeave(): boolean | Promise<boolean> {
+    if (this.live.saving()) return false;
     if (!this.auth.isAuthenticated() || !this.needsConfirmation()) return true;
     this.resetOpen.set(false);
     this.leaveDecision?.(false);
@@ -106,7 +149,7 @@ export class Realtime {
       await this.live.stop();
       if (decision !== this.leaveDecision) return;
       this.persistDraft();
-      if (this.live.state() === 'error' || (this.hasUnexportedText() && !this.savedInTab())) {
+      if (this.live.state() === 'error' || this.hasUnsavedAudio() || (this.hasUnexportedText() && !this.savedInTab())) {
         this.finishLeave(false);
         return;
       }
@@ -115,15 +158,20 @@ export class Realtime {
   }
 
   reset(): void {
+    if (this.live.running() || this.live.saving()) return;
     this.resetOpen.set(false);
-    if (this.live.running()) return;
     try {
       if (this.owner) sessionStorage.removeItem(this.draftKey);
     } catch {
-      this.toast.error('No pudimos borrar el borrador de esta pestaña.');
-      return;
+      if (this.savedInTab()) {
+        this.toast.error('No pudimos borrar el borrador de esta pestaña.');
+        return;
+      }
     }
     this.live.clearTranscript();
+    this.recordAudio = false;
+    this.lostRecording.set(false);
+    this.saveError.set('');
     this.exportedText.set('');
     this.savedInTab.set(false);
     this.viewport.scrollTop = 0;
@@ -136,7 +184,8 @@ export class Realtime {
       if (!saved) return;
       const draft = JSON.parse(saved);
       if (typeof draft?.text !== 'string' || !draft.text.trim()) return;
-      this.live.final.set([draft.text]);
+      this.live.restore(draft.text, draft.history);
+      this.lostRecording.set(!!draft.hadAudio);
       if (typeof draft.language === 'string') this.language = draft.language;
       if (draft.exported === true) this.exportedText.set(draft.text);
     } catch {
@@ -149,8 +198,23 @@ export class Realtime {
     const text = this.text();
     if (!text || !this.owner || this.auth.user()?.id !== this.owner) return;
     try {
-      const draft = { text, language: this.language, exported: !this.hasUnexportedText() };
-      sessionStorage.setItem(this.draftKey, JSON.stringify(draft));
+      if (this.live.saved()) {
+        sessionStorage.removeItem(this.draftKey);
+        this.savedInTab.set(false);
+        return;
+      }
+      const history = this.live.snapshot();
+      history.interrupted ||= this.live.running();
+      const draft = {
+        text, language: this.language, exported: !this.hasUnexportedText(),
+        hadAudio: this.recordAudio || this.lostRecording(),
+      };
+      try {
+        sessionStorage.setItem(this.draftKey, JSON.stringify({ ...draft, history }));
+      } catch {
+        // A long transcript can exceed sessionStorage. Keep the text if it still fits.
+        sessionStorage.setItem(this.draftKey, JSON.stringify({ ...draft, history: { ...history, results: [] } }));
+      }
       this.savedInTab.set(true);
     } catch {
       this.savedInTab.set(false);
@@ -158,6 +222,16 @@ export class Realtime {
   }
 
   async reload(): Promise<void> {
+    // The route can open while the dashboard is still resolving the signed-in profile.
+    if (!this.owner) {
+      if (!this.auth.user()?.id) await this.auth.ensureProfile();
+      this.owner = this.auth.user()?.id;
+      if (!this.owner) {
+        this.live.issue.set('No pudimos comprobar tu cuenta. Vuelve a intentarlo antes de iniciar el micrófono.');
+        return;
+      }
+      this.restoreDraft();
+    }
     await this.live.load();
     const available = this.languages();
     if (available.length && !available.some(option => option.value === this.language)) {

@@ -50,6 +50,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .result-summary {
+    animation: reveal-result 220ms cubic-bezier(.16, 1, .3, 1);
+  }
+  @keyframes reveal-result {
+    from { opacity: .7; transform: translateY(-.25rem); }
+  }
+
   .live-dot {
     animation: listening 1.5s ease-in-out infinite alternate;
   }
