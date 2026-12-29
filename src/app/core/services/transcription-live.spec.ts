@@ -99,7 +99,7 @@ describe('TranscriptionLive', () => {
   it('appends PCM and offsets only confirmed tokens across stops, including the last frame', async () => {
     enableRecording();
     for (let i = 0; i < 2; i++) {
-      await live.start('es', true);
+      await live.start('es');
       webSocket.receive({ message: 'RecognitionStarted' });
       port.onmessage!({ data: { pcm: new ArrayBuffer(32000), final: false } });
       webSocket.receive({ message: 'AddPartialTranscript', metadata: { transcript: 'Provisional' }, results: [word] });
@@ -114,7 +114,7 @@ describe('TranscriptionLive', () => {
     expect(live.audioUrl()).toBe('blob:local');
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
     post.mockReturnValueOnce(of({ data: { id: 'job', hasAudio: true } }));
-    await live.save('es', 'Clase', true);
+    await live.save('es', 'Clase');
     const [path, body] = post.mock.calls[2];
     expect(path).toBe('/api/transcription/realtime/history');
     expect(JSON.parse(body.get('draft')).results).toEqual(live.snapshot().results);
@@ -125,28 +125,43 @@ describe('TranscriptionLive', () => {
     expect(live.snapshot().results).toEqual([]);
   });
 
-  it('keeps audio private by default and carries the interruption marker through a retry', async () => {
+  it('does not resume or save a text draft without its recording', async () => {
+    enableRecording();
+    live.restore('Texto anterior');
+    expect(live.missingRecording()).toBe(true);
+    await live.start('es');
+    await live.save('es', 'Texto anterior');
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the recording in memory on disconnect and retries when the server omits the audio', async () => {
     enableRecording();
     await live.start('es');
     webSocket.receive({ message: 'RecognitionStarted' });
-    port.onmessage!({ data: { pcm: new ArrayBuffer(48000), final: false } });
+    port.onmessage!({ data: { pcm: new ArrayBuffer(16000), final: false } });
     webSocket.receive({ message: 'AddTranscript', metadata: { transcript: 'Hola' }, results: [word] });
     webSocket.receive({ message: 'AddPartialTranscript', metadata: { transcript: 'otro' }, results: [word] });
     live.connectionLost();
     expect(live.interrupted()).toBe(true);
     expect(live.snapshot().results).toEqual([word]);
-    expect(live.audioUrl()).toBe('');
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(live.audioUrl()).toBe('blob:local');
+    expect(post).toHaveBeenCalledTimes(1);
     post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: false } }));
-    await live.save('es', 'Interrumpida', false);
+    await expect(live.save('es', 'Interrumpida')).rejects.toThrow();
+    expect(live.saved()).toBeNull();
+    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: true } }));
+    await live.save('es', 'Interrumpida');
     const body = post.mock.calls[1][1];
-    expect(body.has('audio')).toBe(false);
+    expect(body.get('audio').size).toBe(16044);
     expect(JSON.parse(body.get('draft'))).toMatchObject({ results: [word], interrupted: true, durationSeconds: 0.5 });
+    expect(post.mock.calls[2][1].get('draft')).toBe(body.get('draft'));
+    expect(post.mock.calls[2][1].get('audio').size).toBe(16044);
   });
 
   it('drains and stops when the recording limit is reached', async () => {
     enableRecording(1);
-    await live.start('es', true);
+    await live.start('es');
     webSocket.receive({ message: 'RecognitionStarted' });
     port.onmessage!({ data: { pcm: new ArrayBuffer(32010), final: false } });
     expect(webSocket.send.mock.calls[0][0].byteLength).toBe(32000);
@@ -206,6 +221,10 @@ describe('TranscriptionLive', () => {
     await stopped;
 
     expect(live.final()).toEqual(['Hola.']);
+    expect(live.canSave()).toBe(false);
+    expect(live.audioUrl()).toBe('');
+    await live.save('es', 'Sin historial');
+    expect(post).toHaveBeenCalledTimes(1);
     expect(live.partial()).toBe('');
     expect(live.state()).toBe('idle');
     expect(closeContext).toHaveBeenCalled();

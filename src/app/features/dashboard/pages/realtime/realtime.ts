@@ -35,11 +35,9 @@ export class Realtime {
   private followEnd = true;
 
   language = 'es';
-  recordAudio = false;
-  readonly lostRecording = signal(false);
   readonly saveError = signal('');
-  readonly canSave = computed(() => !!this.live.config()?.history && !!this.text() && !this.live.running() && !this.live.saved());
-  readonly hasUnsavedAudio = computed(() => !!this.live.audioUrl() && !this.live.saved()?.hasAudio);
+  readonly canSave = this.live.canSave;
+  readonly hasUnsavedAudio = computed(() => !!this.live.audio() && !this.live.saved());
   readonly hasResult = computed(() => !!this.text() || !!this.live.audioUrl());
   readonly languages = computed(() => this.live.config()?.languages.map(value => ({
     value, label: LANGUAGES.find(option => option.value === value)?.label ?? value,
@@ -88,7 +86,7 @@ export class Realtime {
     this.followEnd = true;
     this.saveError.set('');
     this.elapsedMs.set(Math.round(this.live.duration() * 1000));
-    void this.live.start(this.language, this.recordAudio);
+    void this.live.start(this.language);
   }
 
   newSession(): void {
@@ -101,15 +99,15 @@ export class Realtime {
     if (saved) void this.router.navigate(['/dashboard/transcriptions', saved.id]);
   }
 
-  async save(next: 'stay' | 'new' | 'leave' = 'stay', withAudio = this.hasUnsavedAudio()): Promise<void> {
+  async save(next: 'stay' | 'new' | 'leave' = 'stay'): Promise<void> {
     if (!this.canSave() || this.live.saving() || !this.owner || this.auth.user()?.id !== this.owner) return;
     this.saveError.set('');
     const when = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
     try {
-      const saved = await this.live.save(this.language, 'Sesión del ' + when, withAudio);
+      const saved = await this.live.save(this.language, 'Sesión del ' + when);
       if (!saved) return;
       this.persistDraft();
-      this.toast.success(saved.hasAudio ? 'Transcripción y audio guardados.' : 'Transcripción guardada.');
+      this.toast.success('Transcripción y audio guardados.');
       if (next === 'new') this.reset();
       if (next === 'leave') this.finishLeave(true);
     } catch (error) {
@@ -118,8 +116,8 @@ export class Realtime {
       const status = (error as { status?: number })?.status;
       this.saveError.set(status === 409
         ? 'Este borrador ya se usó. Revisa Mis transcripciones antes de descartarlo.'
-        : status === 413 ? 'El archivo es demasiado grande. Puedes descargarlo y guardar solo el texto.'
-        : 'No pudimos confirmar el guardado. Conservamos el borrador para que puedas reintentar.');
+        : status === 413 ? 'La sesión supera el tamaño permitido. Descarga el audio y el texto antes de salir.'
+        : 'No pudimos confirmar el guardado. El audio y el texto siguen aquí. Reintenta o descárgalos antes de salir.');
       this.viewport.scrollTop = 0;
     }
   }
@@ -169,8 +167,6 @@ export class Realtime {
       }
     }
     this.live.clearTranscript();
-    this.recordAudio = false;
-    this.lostRecording.set(false);
     this.saveError.set('');
     this.exportedText.set('');
     this.savedInTab.set(false);
@@ -185,7 +181,6 @@ export class Realtime {
       const draft = JSON.parse(saved);
       if (typeof draft?.text !== 'string' || !draft.text.trim()) return;
       this.live.restore(draft.text, draft.history);
-      this.lostRecording.set(!!draft.hadAudio);
       if (typeof draft.language === 'string') this.language = draft.language;
       if (draft.exported === true) this.exportedText.set(draft.text);
     } catch {
@@ -207,7 +202,6 @@ export class Realtime {
       history.interrupted ||= this.live.running();
       const draft = {
         text, language: this.language, exported: !this.hasUnexportedText(),
-        hadAudio: this.recordAudio || this.lostRecording(),
       };
       try {
         sessionStorage.setItem(this.draftKey, JSON.stringify({ ...draft, history }));

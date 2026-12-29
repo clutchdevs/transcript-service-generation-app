@@ -51,10 +51,15 @@ export class TranscriptionLive {
   readonly final = signal<string[]>([]);
   readonly duration = signal(0);
   readonly interrupted = signal(false);
-  readonly audioUrl = signal('');
+  readonly audio = signal<{ url: string; wav: Blob } | null>(null);
+  readonly audioUrl = computed(() => this.audio()?.url ?? '');
   readonly recordingFull = signal(false);
   readonly saving = signal(false);
   readonly saved = signal<SavedLiveJob | null>(null);
+  readonly missingRecording = computed(() =>
+    !!this.config()?.history && !this.running() && !!this.final().length && !this.audio());
+  readonly canSave = computed(() =>
+    !!this.config()?.history && !this.running() && !!this.final().length && !!this.audio() && !this.saved());
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -85,9 +90,11 @@ export class TranscriptionLive {
     }
   }
 
-  async start(language: string, keepAudio = false): Promise<void> {
+  async start(language: string): Promise<void> {
     const config = this.config();
     if (this.running() || this.saving() || this.saved() || this.recordingFull() || !config?.languages.includes(language)) return;
+    // A restored text draft has no PCM. Continuing would pair it with only the new audio.
+    if (this.missingRecording()) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined' || typeof AudioWorkletNode === 'undefined') {
       this.issue.set('Este navegador no permite capturar audio para la transcripción en vivo.');
       this.state.set('error');
@@ -101,8 +108,7 @@ export class TranscriptionLive {
     this.partial.set('');
 
     try {
-      const record = !!this.recording || (keepAudio && !this.final().length && !!config.history);
-      const rate = record ? config.history?.recordingRate : undefined;
+      const rate = config.history?.recordingRate;
       const context = new AudioContext(rate ? { sampleRate: rate } : undefined);
       session.context = context;
       if (!config.audio.sampleRates.includes(context.sampleRate) || (rate && context.sampleRate !== rate)) {
@@ -136,7 +142,7 @@ export class TranscriptionLive {
       if (this.session !== session) return;
       const socket = new WebSocket(this.streamUrl(data));
       session.socket = socket;
-      if (record && config.history) this.recording ??= new LiveRecording(config.history);
+      if (config.history) this.recording ??= new LiveRecording(config.history);
       socket.onmessage = event => this.receive(session, event.data);
       socket.onerror = () => this.fail(session, this.connectionMessage());
       socket.onclose = event => this.fail(session, this.closeMessage(event));
@@ -183,19 +189,17 @@ export class TranscriptionLive {
     this.interrupted.set(!!draft?.interrupted);
   }
 
-  async save(language: string, title: string, withAudio: boolean): Promise<SavedLiveJob | undefined> {
-    if (this.saving() || this.running() || !this.final().length || this.saved() || !this.config()?.history) return;
+  async save(language: string, title: string): Promise<SavedLiveJob | undefined> {
+    const audio = this.audio();
+    if (!audio || !this.canSave() || this.saving()) return;
     this.saving.set(true);
     try {
       const body = new FormData();
       body.set('draft', JSON.stringify({ ...this.snapshot(), language, title }));
-      if (withAudio) {
-        const audio = this.recording?.wav();
-        if (!audio) throw new Error('Missing recording');
-        body.set('audio', audio, 'recording.wav');
-      }
+      body.set('audio', audio.wav, 'recording.wav');
       const { data } = await firstValueFrom(this.api.post<SavedLiveJob>(LIVE_PATH + '/history', body).pipe(timeout(120000)));
-      if (!data?.id || (withAudio && !data.hasAudio)) throw new Error('Missing saved result');
+      if (!data?.id || data.hasAudio !== true) throw new Error('Missing saved recording');
+      this.recording = undefined;
       this.saved.set(data);
       return data;
     } finally {
@@ -205,7 +209,7 @@ export class TranscriptionLive {
 
   private revokeAudio(): void {
     if (this.audioUrl()) URL.revokeObjectURL(this.audioUrl());
-    this.audioUrl.set('');
+    this.audio.set(null);
   }
 
   async stop(): Promise<void> {
@@ -327,7 +331,7 @@ export class TranscriptionLive {
     if (session.started) {
       this.duration.set(this.elapsed(session));
       const audio = this.recording?.wav();
-      if (audio) this.audioUrl.set(URL.createObjectURL(audio));
+      if (audio) this.audio.set({ url: URL.createObjectURL(audio), wav: audio });
     }
     if (!this.final().length && !this.audioUrl()) {
       this.recording = undefined;

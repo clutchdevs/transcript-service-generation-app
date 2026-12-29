@@ -11,6 +11,11 @@ describe('Realtime', () => {
   let getConfig: jest.Mock;
   let post: jest.Mock;
   let userId: string;
+  const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
+  function addRecording(): void {
+    component.live.audio.set({ url: 'blob:temp', wav: new Blob(['audio'], { type: 'audio/wav' }) });
+  }
 
   function openPage(): void {
     fixture = TestBed.createComponent(Realtime);
@@ -19,6 +24,7 @@ describe('Realtime', () => {
   }
 
   beforeEach(async () => {
+    Object.defineProperty(URL, 'revokeObjectURL', { value: jest.fn(), configurable: true });
     userId = 'owner';
     post = jest.fn();
     getConfig = jest.fn().mockReturnValue(of({
@@ -41,10 +47,20 @@ describe('Realtime', () => {
   afterEach(() => {
     fixture.destroy();
     sessionStorage.clear();
+    if (originalRevoke) Object.defineProperty(URL, 'revokeObjectURL', originalRevoke);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
     jest.restoreAllMocks();
   });
 
-  it('waits for a late account profile before restoring and saving the draft', async () => {
+  it('announces recording before starting and waits for the user to activate the microphone', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Grabar y transcribir');
+    expect(fixture.nativeElement.textContent).toContain('40 minutos');
+    expect(fixture.nativeElement.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('waits for the account before restoring the text and blocks saving or resuming without audio', async () => {
     fixture.destroy();
     sessionStorage.setItem('realtime.draft.owner', JSON.stringify({ text: 'Primera entrevista.' }));
     userId = '';
@@ -55,19 +71,25 @@ describe('Realtime', () => {
     await ensure.mock.results[0].value;
     await fixture.whenStable();
     expect(component.text()).toBe('Primera entrevista.');
-    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: false } }));
+    fixture.detectChanges();
+    expect(component.live.missingRecording()).toBe(true);
+    expect(component.canSave()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Copia o descarga el texto');
+    expect(fixture.nativeElement.textContent).not.toContain('Seguir grabando');
+    expect(fixture.nativeElement.textContent).not.toContain('Guardar en Mis transcripciones');
     await component.save();
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(component.live.saved()?.id).toBe('saved');
-    expect(component.canLeave()).toBe(true);
-    expect(sessionStorage.getItem('realtime.draft.owner')).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('realtime.draft.owner')).not.toBeNull();
     component.newSession();
+    expect(component.resetOpen()).toBe(true);
+    component.reset();
     expect(component.text()).toBe('');
     expect(component.resetOpen()).toBe(false);
   });
 
   it('does not erase the previous message until Save and start receives its confirmation', async () => {
     component.live.final.set(['Entrevista.']);
+    addRecording();
     component.newSession();
     expect(component.resetOpen()).toBe(true);
     const pending = new Subject<unknown>();
@@ -78,27 +100,29 @@ describe('Realtime', () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(component.text()).toBe('Entrevista.');
     expect(component.canLeave()).toBe(false);
-    pending.next({ data: { id: 'saved', hasAudio: false } });
+    pending.next({ data: { id: 'saved', hasAudio: true } });
     await saving;
     expect(component.text()).toBe('');
     expect(component.live.saved()).toBeNull();
     expect(component.resetOpen()).toBe(false);
   });
 
-  it('retains final timings on reload and retries without creating a different draft', async () => {
+  it('retains the recording and retries the same draft after an upload failure', async () => {
     const results = [{ type: 'word' as const, alternatives: [{ content: 'Listo' }], start_time: 1.1, end_time: 1.6 }];
     component.live.restore('Listo', { draftId: crypto.randomUUID(), results, durationSeconds: 2, interrupted: true });
+    addRecording();
     fixture.detectChanges();
     post.mockReturnValueOnce(throwError(() => ({ status: 503 })));
     await component.save('new');
     expect(component.saveError()).toBeTruthy();
     expect(component.text()).toBe('Listo');
     const original = JSON.parse(post.mock.calls[0][1].get('draft'));
-    fixture.destroy();
-    openPage();
-    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.live.audioUrl()).toBe('blob:temp');
+    expect(post.mock.calls[0][1].has('audio')).toBe(true);
+    expect(fixture.nativeElement.textContent).not.toContain('Guardar solo texto');
     expect(component.live.interrupted()).toBe(true);
-    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: false } }));
+    post.mockReturnValueOnce(of({ data: { id: 'saved', hasAudio: true } }));
     const leaving = component.canLeave();
     await component.save('leave');
     await expect(leaving).resolves.toBe(true);
@@ -106,13 +130,13 @@ describe('Realtime', () => {
   });
 
   it('warns about losing unsaved audio even after the text was exported', async () => {
-    component.live.audioUrl.set('blob:temp');
+    addRecording();
     const decision = component.canLeave();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('se perderá el audio temporal');
     component.finishLeave(false);
     await expect(decision).resolves.toBe(false);
-    component.live.audioUrl.set('');
+    component.live.audio.set(null);
   });
 
   it('restores only confirmed text in the same account and clears it on a new transcription', () => {
@@ -169,6 +193,22 @@ describe('Realtime', () => {
       if (original) Object.defineProperty(navigator, 'clipboard', original);
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
+  });
+
+  it('stops and returns to review instead of abandoning a new recording on navigation', async () => {
+    component.live.state.set('live');
+    jest.spyOn(component.live, 'stop').mockImplementation(async () => {
+      component.live.final.set(['Última frase.']);
+      addRecording();
+      component.live.state.set('idle');
+    });
+    const decision = component.canLeave();
+    await component.confirmLeave();
+    await expect(decision).resolves.toBe(false);
+    expect(component.canSave()).toBe(true);
+    expect(component.hasUnsavedAudio()).toBe(true);
+    expect(component.text()).toBe('Última frase.');
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('waits for the last fragment before navigating and restores it on return', async () => {

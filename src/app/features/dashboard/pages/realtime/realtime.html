@@ -8,7 +8,10 @@
       }
     </div>
     @if (!live.running() && !hasResult() && live.config()) {
-      <p class="mt-2 text-sm text-slate-600">Elige el idioma y habla cuando se active el micrófono.</p>
+      <p class="mt-2 text-sm leading-5 text-slate-600">
+        @if (live.config()?.history) { Graba tu voz y sigue la transcripción mientras hablas. }
+        @else { Elige el idioma y habla cuando se active el micrófono. }
+      </p>
     }
   </header>
 
@@ -19,7 +22,7 @@
           @if (live.state() === 'live') {
             <span class="live-dot size-2.5 shrink-0 rounded-full bg-red-600" aria-hidden="true"></span>
           }
-          {{ labels[live.state()] }}
+          {{ live.state() === 'live' && live.config()?.history ? 'Grabando' : labels[live.state()] }}
         </span>
         @if (live.state() === 'live') {
           <span class="font-medium text-slate-600 tabular-nums max-[370px]:pl-4.5" role="timer">
@@ -57,18 +60,15 @@
             <p role="status" class="text-sm font-semibold text-emerald-800">Guardada en Mis transcripciones</p>
             <app-button (clicked)="openSaved()">Abrir transcripción</app-button>
           </div>
-          @if (hasUnsavedAudio()) {
-            <p class="mt-2 text-sm text-amber-900">Guardaste solo el texto. Descarga la grabación antes de salir.</p>
-          }
         } @else {
           @if (saveError()) {
             <p role="alert" class="mb-3 text-sm text-amber-900">{{ saveError() }}</p>
           }
           @if (live.recordingFull()) {
-            <p role="status" class="mb-3 text-sm text-amber-900">La grabación alcanzó su límite. Guarda el resultado antes de iniciar otra sesión.</p>
+            <p role="status" class="mb-3 text-sm text-amber-900">La grabación alcanzó su límite. {{ text() ? 'Guarda la sesión o descarga los archivos antes de empezar otra.' : 'Descarga el audio antes de empezar otra sesión.' }}</p>
           }
-          @if (lostRecording()) {
-            <p class="mb-3 text-sm text-amber-900">Recuperamos el texto. El audio temporal se perdió al salir de la vista.</p>
+          @if (live.missingRecording()) {
+            <p role="status" class="text-sm leading-5 text-amber-900">Recuperamos el texto, pero falta el audio necesario para guardar la sesión. Copia o descarga el texto antes de empezar otra grabación.</p>
           }
           @if (live.interrupted() && !live.issue()) {
             <p class="mb-3 text-sm text-amber-900">Hubo una interrupción. Puede faltar parte de lo que dijiste.</p>
@@ -78,19 +78,16 @@
               <app-button class="grow sm:grow-0" [fullWidth]="true" [loading]="live.saving()" (clicked)="save()">
                 {{ live.saving() ? 'Guardando…' : saveError() ? 'Reintentar guardado' : 'Guardar en Mis transcripciones' }}
               </app-button>
-              @if (saveError() && hasUnsavedAudio()) {
-                <app-button variant="secondary" [disabled]="live.saving()" (clicked)="save('stay', false)">Guardar solo texto</app-button>
-              }
             }
-            @if (live.config() && !live.recordingFull()) {
+            @if (live.config() && !live.recordingFull() && !live.missingRecording()) {
               <app-button class="grow sm:grow-0" variant="ghost" [fullWidth]="true" [disabled]="live.saving()"
                 icon="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"
-                customClasses="border border-slate-300 !text-slate-800" (clicked)="start()">Continuar</app-button>
+                customClasses="border border-slate-300 !text-slate-800" (clicked)="start()">{{ live.config()?.history ? 'Seguir grabando' : 'Continuar' }}</app-button>
             }
           </div>
-          @if (text() && live.config()) {
+          @if (text() && live.config() && !live.recordingFull() && !live.missingRecording() && !saveError()) {
             <p class="mt-3 text-sm leading-5 text-slate-600">
-              @if (hasUnsavedAudio()) { El audio es temporal hasta que guardes la sesión. }
+              @if (hasUnsavedAudio()) { El audio y el texto se guardan juntos. Si recargas antes de guardar, perderás la grabación. }
               @else { Al continuar, el texto nuevo se añade al final. }
             </p>
           }
@@ -146,20 +143,19 @@
         } @else if (live.config(); as config) {
           <app-select label="Idioma" [options]="languages()" [(ngModel)]="language" />
           @if (config.history; as history) {
-            <label class="my-4 flex cursor-pointer items-start gap-3 py-1 text-sm leading-5">
-              <input type="checkbox" [(ngModel)]="recordAudio" class="mt-0.5 size-5 shrink-0 accent-indigo-700" />
-              <span>
-                <span class="block font-semibold text-slate-900">Grabar también el audio</span>
-                <span class="mt-1 block text-slate-600">Podrás escucharlo y descargarlo al terminar. Máximo {{ history.maxRecordingSeconds / 60 }} minutos por grabación.</span>
-              </span>
-            </label>
+            <p class="mt-3 flex items-center gap-2 text-sm text-slate-600">
+              <svg aria-hidden="true" class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="9" /><path stroke-linecap="round" d="M12 7v5l3 2" />
+              </svg>
+              Hasta {{ history.maxRecordingSeconds / 60 }} minutos por grabación
+            </p>
           }
           <div class="mt-5 flex flex-col items-start gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:gap-5">
             <app-button class="w-full shrink-0 sm:w-auto" [fullWidth]="true"
               icon="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"
-              (clicked)="start()">Iniciar micrófono</app-button>
+              (clicked)="start()">{{ config.history ? 'Grabar y transcribir' : 'Iniciar micrófono' }}</app-button>
             <p class="text-sm leading-5 text-slate-600">
-              @if (config.history) { Al terminar, tú decides si guardas la sesión en tu cuenta. }
+              @if (config.history) { Al terminar podrás escuchar la grabación y decidir si guardas el audio y el texto en tu cuenta. }
               @else { El texto se conserva en esta pestaña y puedes descargarlo como .txt. }
             </p>
           </div>
@@ -176,12 +172,12 @@
     @if (live.state() === 'finishing') {
       Esperando el último fragmento antes de salir…
     } @else if (live.state() === 'live') {
-      @if (recordAudio) { Detén el micrófono para revisar y guardar la grabación antes de salir. }
+      @if (live.config()?.history) { Detén el micrófono para revisar y guardar la grabación antes de salir. }
       @else { Al salir, detendremos el micrófono y esperaremos el último fragmento. }
     } @else if (live.running()) {
       Se cancelará el inicio del micrófono.
     } @else if (hasUnsavedAudio()) {
-      Al salir se perderá el audio temporal. Guarda o descarga la grabación antes de salir.
+      Al salir se perderá el audio temporal. Sin él, no podrás guardar esta sesión en el historial.
     } @else if (savedInTab()) {
       Puedes volver al borrador desde Realtime en esta pestaña. Descarga el texto si quieres conservarlo al cerrarla.
     } @else {
@@ -196,14 +192,14 @@
     <app-button [fullWidth]="true" [disabled]="live.state() === 'finishing' || live.saving()"
       [variant]="canSave() || hasUnsavedAudio() ? 'ghost' : 'primary'"
       [customClasses]="canSave() || hasUnsavedAudio() ? 'h-full border border-slate-300 !text-slate-800' : ''" (clicked)="confirmLeave()">
-      {{ live.state() === 'live' ? (recordAudio ? 'Detener y revisar' : 'Detener y salir') : hasUnsavedAudio() ? 'Salir sin audio' : 'Salir' }}
+      {{ live.state() === 'live' ? (live.config()?.history ? 'Detener y revisar' : 'Detener y salir') : hasUnsavedAudio() ? 'Salir sin guardar' : 'Salir' }}
     </app-button>
   </div>
 </app-modal>
 
 <app-modal [open]="resetOpen()" [dismissible]="!live.saving()" size="sm" title="¿Empezar otra transcripción?" (closed)="resetOpen.set(false)">
   <p class="text-sm leading-6 text-slate-700">
-    @if (canSave()) { Puedes guardar esta sesión en Mis transcripciones antes de empezar otra. }
+    @if (canSave()) { Puedes guardar el audio y el texto en Mis transcripciones antes de empezar otra grabación. }
     @else if (hasUnsavedAudio()) { Se perderá el audio temporal. Descárgalo antes de continuar si quieres conservarlo. }
     @else { Se borrará el texto de esta pestaña. Cópialo o descárgalo si quieres conservarlo. }
   </p>

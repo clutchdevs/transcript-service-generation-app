@@ -15,7 +15,7 @@ Este board refleja el estado actual del frontend. Separar siempre estos dos conc
 - Roles/admin no existen aun en contrato frontend. Admin aporta valor si se necesita soporte operativo/auditoria multiusuario; no es imprescindible para un MVP self-service simple.
 - Centrifugo esta implementado en frontend para eventos de jobs, pero el handshake público devolvió `101` desde ambos dominios de producción y `403` desde `http://localhost:4200`. Falta validar la publicación autenticada.
 - El polling fallback sigue siendo necesario para jobs pendientes incluso cuando Centrifugo exista, porque debe funcionar como safety net.
-- `/dashboard/realtime` consume el relay. El historial y el audio opcional de FE-RT-007 y BE-502 están en revisión en `codex/realtime-history`.
+- `/dashboard/realtime` consume el relay. El historial con audio obligatorio de FE-RT-007 y BE-502 está en revisión en `codex/realtime-history`.
 
 ## Roadmap split
 
@@ -215,11 +215,11 @@ Al detener, se libera el micrófono y se espera el texto final antes de cerrar. 
 
 **Implementado en la rama de revisión `codex/realtime-history`.** Depende de [BE-502](BACKEND_PENDING.md#be-502--historial-de-sesiones-en-vivo). La interfaz ofrece grabación y guardado cuando la API devuelve `data.history` en la configuración. Pendiente de integrar en ambas ramas principales.
 
-- Antes de iniciar se puede marcar «Grabar también el audio». Está desactivado por defecto. El navegador conserva en memoria el mismo PCM enviado al relay y permite escucharlo o descargarlo como WAV. El límite inicial de 40 minutos incluye todos los tramos. Al alcanzarlo se detiene el micrófono y se esperan los resultados finales.
-- Al detener, «Continuar» añade al mismo borrador y ajusta los tiempos por las muestras anteriores. «Guardar en Mis transcripciones» cierra el borrador y permite abrir el detalle compartido. «Nueva» ofrece guardar primero, descartar o cancelar. Tras guardar, «Nueva» vuelve a la preparación sin encender el micrófono.
-- Se conservan las palabras confirmadas y sus metadatos. Un corte deja una sesión marcada «Interrumpida», sin incluir el texto provisional. El listado distingue las entradas «En vivo» y permite filtrarlas por interrupción. Con audio se ofrece reproducción sincronizada. En «Solo texto» se omiten los controles de reproducción.
-- El guardado conserva el mismo identificador al reintentar. Si falla la subida del audio, se puede descargar y guardar solo el texto. Los borradores anteriores sin tiempos siguen siendo editables. Una recarga puede recuperar texto y marcas, nunca el audio sin guardar.
-- **Comprobado localmente.** Chrome en anchos móviles y de escritorio con micrófono simulado, API y PostgreSQL locales. Se probaron dos tramos seguidos, cierre con última palabra, guardado, reproducción, «Guardar y empezar», edición, reapertura, interrupción y reintento tras perder la respuesta de guardado. Falta repetir en staging con un teléfono físico y almacenamiento remoto.
+- «Grabar y transcribir» activa el micrófono a petición del usuario. El guardado en el historial siempre incluye audio y palabras confirmadas. El navegador conserva en memoria el mismo PCM enviado al relay y permite escucharlo o descargarlo como WAV. El límite inicial de 40 minutos incluye todos los tramos. Al alcanzarlo se detiene el micrófono y se esperan los resultados finales.
+- Al detener, «Seguir grabando» añade al mismo borrador y ajusta los tiempos por las muestras anteriores. «Guardar en Mis transcripciones» cierra el borrador y permite abrir el detalle compartido. «Nueva» ofrece guardar primero, descartar o cancelar. Tras guardar, «Nueva» vuelve a la preparación sin encender el micrófono.
+- Se conservan las palabras confirmadas y sus metadatos. Un corte deja una sesión marcada «Interrumpida», sin incluir el texto provisional. El listado distingue las entradas «En vivo» y permite filtrarlas por interrupción. Todas las nuevas entradas admiten reproducción sincronizada. Las entradas antiguas sin audio siguen disponibles para lectura.
+- El guardado conserva el mismo identificador al reintentar. Si falla la subida, se mantienen el audio y el texto para volver a intentar o descargar ambos antes de salir. Una recarga puede recuperar el texto y las marcas, pero el audio temporal se pierde. El borrador recuperado se puede copiar, descargar o descartar. Para volver a grabar hay que iniciar una sesión nueva.
+- **Comprobado localmente.** Chrome en anchos móviles y de escritorio con micrófono simulado, API y PostgreSQL locales. Se probaron dos tramos seguidos, cierre con última palabra, guardado, reproducción, «Guardar y empezar», edición, reapertura, interrupción, recuperación del texto tras recargar y reintento tras perder la respuesta de guardado. El WAV recuperado de la API local coincidió con el enviado en ambos intentos. Falta repetir en staging con un teléfono físico y almacenamiento remoto.
 - **Posterior.** Evaluar resumen y traducción desde el texto guardado, traducción en vivo, vocabulario, preferencias y exportación SRT/VTT. Mantener la diarización al final del plan.
 
 ### Vista en vivo y recuperación temporal
